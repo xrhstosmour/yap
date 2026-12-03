@@ -242,6 +242,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 - Keep secrets out of scaffolding output
 - Auto-generate every secret Copier collects when left empty
 - Add supply-chain pinning for third-party GitHub Actions and container images
+- Tell the current address when an email change waits for its link, from `PATCH /users/me` or an administrator, with the new address masked, so the owner hears of a change they did not ask for
 
 ## [0.2.0] - 2026-05-14
 
