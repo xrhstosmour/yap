@@ -523,6 +523,7 @@ class UserService:
                 user.id,
                 {
                     "email": anonymized_email,
+                    "pending_email": None,
                     "phone": None,
                     "full_name": None,
                     "hashed_password": placeholder_hash,
@@ -698,6 +699,7 @@ class UserService:
         profile: dict[str, Any] = {
             "id": str(user.id),
             "email": user.email,
+            "pending_email": user.pending_email,
             "full_name": user.full_name,
             "is_active": user.is_active,
             "is_verified": user.is_verified,

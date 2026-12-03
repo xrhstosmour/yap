@@ -526,6 +526,7 @@ def _make_user_mock(**overrides: object) -> MagicMock:
     user.hashed_password = "$2b$12$hashedsecretvalueherehashedsecr"
     user.is_active = True
     user.is_verified = False
+    user.pending_email = None
     user.token_version = 1
     user.tenant_id = uuid4()
     user.created_at = datetime.now(UTC)
@@ -897,6 +898,7 @@ class TestDeleteMe:
         assert call.args[0] == user.id
         data = call.args[1]
         assert data["email"] == expected_email
+        assert data["pending_email"] is None
         assert data["phone"] is None
         assert data["full_name"] is None
         assert data["hashed_password"] == "$2b$12$placeholder_hash..."
@@ -1019,6 +1021,7 @@ class TestExportMyData:
         user = _make_user_mock(
             email="export@example.com",
             full_name="Export User",
+            pending_email="moving@example.com",
         )
 
         mock_log = MagicMock(spec=AuditLog)
@@ -1044,6 +1047,7 @@ class TestExportMyData:
 
         assert result["profile"]["id"] == str(user.id)
         assert result["profile"]["email"] == "export@example.com"
+        assert result["profile"]["pending_email"] == "moving@example.com"
         assert result["profile"]["full_name"] == "Export User"
         assert result["profile"]["is_active"] is True
         assert result["profile"]["is_verified"] is False
