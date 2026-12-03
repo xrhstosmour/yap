@@ -299,7 +299,8 @@ class UserService:
         Supports updating name, handle, bio, avatar, email, phone, and
         password with proper verification. When email changes or a new
         password is set, the current_password must be provided and
-        verified.
+        verified. A new email waits in `pending_email` until its link is
+        opened, and a new password cancels a change still waiting.
 
         Args:
             user: Current user
@@ -347,11 +348,19 @@ class UserService:
             ):
                 raise UserServiceError("Current password is incorrect")
 
-        # Check email uniqueness before updating.
-        if email_changing:
-            existing = await self.user_repository.get_by_email(data.email)  # type: ignore[arg-type]
-            if existing and existing.id != user.id:
-                raise UserServiceError("Email already in use")
+        # A new address waits in `pending_email` until its link is opened.
+        # A new password cancels a change still waiting, as a reset does,
+        # since that is how the owner takes back an account somebody else
+        # changed.
+        email_pending = (
+            data.email is not None
+            and data.email != user.email
+            and await self._is_new_address(user, data.email)
+        )
+        if email_pending:
+            update_data["pending_email"] = update_data.pop("email")
+        elif password_changing and user.pending_email is not None:
+            update_data["pending_email"] = None
 
         # Hash new password if provided.
         if password_changing:
@@ -368,17 +377,16 @@ class UserService:
             # an under-count there is a stale-token bug, not just a cosmetic one.
             update_data["token_version"] = User.token_version + 1
 
-        if email_changing:
-            update_data["is_verified"] = False
-
         if update_data:
             updated_user = await self.user_repository.update(user.id, update_data)
             if updated_user is None:
                 return user
-            if email_changing:
-                await self._reverify_email(updated_user)
-            elif password_changing:
+            # The purge revokes verification links too, so it runs before
+            # the new one goes out.
+            if password_changing:
                 await purge_user_tokens(user.id)
+            if email_pending:
+                await self._request_email_change(updated_user)
 
         refreshed_user = await self.user_repository.get(user.id)
         return refreshed_user or user
@@ -417,24 +425,6 @@ class UserService:
         Args:
             user: The user, with the new address pending.
         """
-        try:
-            await AuthService(self.session).send_verification_email(user)
-        except TokenRateLimitError:
-            logger.info("verification_email_throttled", user_id=str(user.id))
-
-    async def _reverify_email(self, user: User) -> None:
-        """Revoke mailed links and ask the new address to prove itself.
-
-        Called once `user` already holds its new email. Links mailed to the
-        old address stop working, and a verification link goes to the new
-        one. The per-user cooldown on verification mail is swallowed, as
-        elsewhere, the person can ask again from
-        `POST /auth/send-verification-email`.
-
-        Args:
-            user: The user, after the email change.
-        """
-        await purge_user_tokens(user.id)
         try:
             await AuthService(self.session).send_verification_email(user)
         except TokenRateLimitError:

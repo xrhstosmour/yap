@@ -29,6 +29,7 @@ from app.models.user import UserRole
 from app.repositories.consent_record_repository import ConsentRecordRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import RegisterRequest
+from app.schemas.user import UserUpdateMe
 from app.services.auth_service import AuthenticationError
 from app.services.auth_service import AuthService
 from app.services.auth_service import EmailAlreadyExistsError
@@ -39,6 +40,7 @@ from app.services.auth_service import OAuthProviderUnavailableError
 from app.services.auth_service import UserInactiveError
 from app.services.auth_service import UsernameAlreadyExistsError
 from app.services.auth_service import UserNotFoundError
+from app.services.user_service import UserService
 
 
 def _auth_service(session: AsyncSession) -> AuthService:
@@ -1481,6 +1483,62 @@ class TestGoogleLogin:
             tokens = await auth_service.google_login("code", "state", "http://cb")
 
         assert tokens.access_token and tokens.refresh_token
+
+    @pytest.mark.asyncio
+    async def test_google_login_for_a_waiting_address_cannot_take_the_account(
+        self, session: AsyncSession
+    ) -> None:
+        """An address nobody has proven never finds the account it is moving to.
+
+        A change used to apply at once and leave the account unverified, so a
+        Google sign in for a mistyped address took the account, 2FA and all.
+        """
+        auth_service = _auth_service(session)
+        owner = await auth_service.register(
+            RegisterRequest(email="owner3@example.com", password="password123")
+        )
+        await _plant_extra_credentials(session, owner)
+        with system_context():
+            await auth_service.user_repository.set_verified(owner.id)
+            with patch(
+                "app.services.user_service.AuthService.send_verification_email",
+                AsyncMock(),
+            ):
+                await UserService(session).update_profile(
+                    owner,
+                    UserUpdateMe(
+                        email="mistyped@example.com", current_password="password123"
+                    ),
+                )
+        mock_async_client = self._setup_httpx_mock(
+            self._make_token_response(),
+            self._make_userinfo_response(user_id="g-559", email="mistyped@example.com"),
+        )
+
+        with (
+            patch(
+                "app.core.security.verify_google_oauth_state",
+                AsyncMock(return_value="http://cb"),
+            ),
+            patch("httpx.AsyncClient", mock_async_client),
+        ):
+            await auth_service.google_login("code", "state", "http://cb")
+
+        newcomer = await auth_service.user_repository.get_by_email(
+            "mistyped@example.com"
+        )
+        assert newcomer is not None
+        assert newcomer.id != owner.id
+        with system_context():
+            reloaded = await auth_service.user_repository.get(owner.id)
+        assert reloaded is not None
+        assert reloaded.email == "owner3@example.com"
+        assert reloaded.is_2fa_enabled is True
+        assert await _remaining_extra_credentials(session, owner.id) == {
+            "passkeys": 1,
+            "api_keys": 1,
+            "recovery_codes": 1,
+        }
 
     @pytest.mark.asyncio
     async def test_clearing_access_can_keep_the_second_factor(
