@@ -194,7 +194,9 @@ class AuthService:
 
         Sessions are invalidated through `token_version`, and the reset,
         magic link and verification links mailed earlier are revoked, so
-        none of them outlives the credential it was issued against.
+        none of them outlives the credential it was issued against. An email
+        change still waiting for its link is dropped too, since a reset is
+        how the owner takes back an account somebody else asked to move.
 
         Args:
             user: User whose password is being changed.
@@ -206,6 +208,7 @@ class AuthService:
             {
                 "hashed_password": hashed,
                 "token_version": User.token_version + 1,
+                "pending_email": None,
             },
         )
         await purge_user_tokens(user.id)
@@ -1031,8 +1034,9 @@ class AuthService:
         can claim an address before its owner shows up. When the owner then
         signs in with a provider that has proven the address, the account is
         theirs from that moment: the password is replaced by one nobody can
-        match, every session and mailed link is revoked, and the address is
-        marked verified.
+        match, every session and mailed link is revoked, any email change
+        the stranger left waiting is dropped, and the address is marked
+        verified.
 
         Args:
             user: The unverified account a provider identity is linking to.
@@ -1045,6 +1049,7 @@ class AuthService:
                     "hashed_password": generate_unusable_password_hash(),
                     "token_version": User.token_version + 1,
                     "is_verified": True,
+                    "pending_email": None,
                 },
             )
             await self._clear_account_access(user.id)

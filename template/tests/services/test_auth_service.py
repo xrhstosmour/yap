@@ -922,6 +922,31 @@ class TestResetPassword:
         assert authenticated.id == user.id
 
     @pytest.mark.asyncio
+    async def test_reset_cancels_a_waiting_email_change(
+        self, session: AsyncSession
+    ) -> None:
+        """A reset is how the owner takes back an account somebody asked to move."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="taken-back@example.com", password="oldpassword1")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "thief@example.com"}
+            )
+
+        with patch(
+            "app.core.security.verify_password_reset_token",
+            AsyncMock(return_value=user.id),
+        ):
+            await auth_service.reset_password("valid-token", "newpassword2")
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.pending_email is None
+
+    @pytest.mark.asyncio
     async def test_weak_password_does_not_consume_the_token(
         self, session: AsyncSession
     ) -> None:
@@ -1399,6 +1424,38 @@ class TestGoogleLogin:
         assert reloaded.is_2fa_enabled is False
         assert reloaded.totp_secret_encrypted is None
         assert reloaded.totp_confirmed_at is None
+
+    @pytest.mark.asyncio
+    async def test_google_login_drops_an_email_change_the_squatter_left(
+        self, session: AsyncSession
+    ) -> None:
+        """Otherwise the owner's next verification link would go to the squatter."""
+        auth_service = _auth_service(session)
+        squatter = await auth_service.register(
+            RegisterRequest(email="victim3@example.com", password="attackerpass1")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                squatter.id, {"pending_email": "squatter@example.com"}
+            )
+        mock_async_client = self._setup_httpx_mock(
+            self._make_token_response(),
+            self._make_userinfo_response(user_id="g-558", email="victim3@example.com"),
+        )
+
+        with (
+            patch(
+                "app.core.security.verify_google_oauth_state",
+                AsyncMock(return_value="http://cb"),
+            ),
+            patch("httpx.AsyncClient", mock_async_client),
+        ):
+            await auth_service.google_login("code", "state", "http://cb")
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(squatter.id)
+        assert reloaded is not None
+        assert reloaded.pending_email is None
 
     @pytest.mark.asyncio
     async def test_google_login_of_a_clean_unverified_account_still_signs_in(
