@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from datetime import UTC
 from datetime import datetime
 from typing import cast
@@ -34,6 +35,18 @@ from app.services.user_service import UserServiceError
 
 def _user_service(session: AsyncSession) -> UserService:
     return UserService(cast(AsyncSession, session))
+
+
+@pytest.fixture(name="mails")
+def mails_fixture() -> Generator[MagicMock]:
+    """Record the mail an email change sends, the link as `link`."""
+    mails = MagicMock()
+    with patch(
+        "app.services.user_service.AuthService.send_verification_email",
+        new_callable=AsyncMock,
+    ) as link:
+        mails.attach_mock(link, "link")
+        yield mails
 
 
 class TestUserServiceCreate:
@@ -165,7 +178,7 @@ class TestUserServiceUpdate:
 
     @pytest.mark.asyncio
     async def test_update_email_redacts_audit_log_changes(
-        self, session: AsyncSession
+        self, session: AsyncSession, mails: MagicMock
     ) -> None:
         """An admin email update must not leak the new address into the audit log.
 
@@ -183,11 +196,7 @@ class TestUserServiceUpdate:
             created = await user_service.create(user_create)
 
             update_data = UserUpdate(email="new@example.com")
-            with patch(
-                "app.services.user_service.AuthService.send_verification_email",
-                new_callable=AsyncMock,
-            ):
-                await user_service.update(created.id, update_data, updated_by=uuid7())
+            await user_service.update(created.id, update_data, updated_by=uuid7())
 
             result = await session.execute(
                 select(AuditLog).where(
@@ -199,13 +208,13 @@ class TestUserServiceUpdate:
 
         assert "new@example.com" not in str(entry.changes)
         assert entry.changes is not None
-        assert entry.changes["email"] != "new@example.com"
+        assert entry.changes["pending_email"] == "[REDACTED]"
 
     @pytest.mark.asyncio
-    async def test_admin_email_change_unverifies_and_mails_the_new_address(
-        self, session: AsyncSession
+    async def test_admin_email_change_waits_for_the_new_address(
+        self, session: AsyncSession, mails: MagicMock
     ) -> None:
-        """A changed address is unproven until its link is followed."""
+        """The account keeps its proven address until the new one's link is opened."""
         user_service = _user_service(session)
         with system_context():
             created = await user_service.create(
@@ -214,48 +223,43 @@ class TestUserServiceUpdate:
             created.is_verified = True
             await session.flush()
 
-            with (
-                patch(
-                    "app.services.user_service.AuthService.send_verification_email",
-                    new_callable=AsyncMock,
-                ) as send,
-                patch(
-                    "app.services.user_service.purge_user_tokens", AsyncMock()
-                ) as purge,
-            ):
+            with patch(
+                "app.services.user_service.purge_user_tokens", AsyncMock()
+            ) as purge:
                 updated = await user_service.update(
                     created.id, UserUpdate(email="after@example.com"), uuid7()
                 )
 
         assert updated is not None
-        assert updated.is_verified is False
-        purge.assert_awaited_once_with(created.id)
-        send.assert_awaited_once_with(updated)
+        assert updated.email == "before@example.com"
+        assert updated.pending_email == "after@example.com"
+        assert updated.is_verified is True
+        # Links mailed to the current address stay good, it is still the account's.
+        purge.assert_not_awaited()
+        mails.link.assert_awaited_once_with(updated)
 
     @pytest.mark.asyncio
-    async def test_changing_only_the_case_of_the_own_address_is_allowed(
-        self, session: AsyncSession
+    async def test_changing_only_the_case_of_the_own_address_applies_at_once(
+        self, session: AsyncSession, mails: MagicMock
     ) -> None:
-        """The address found is the user's own, not somebody else's."""
+        """The address found is the user's own, so there is nothing new to prove."""
         user_service = _user_service(session)
         with system_context():
             created = await user_service.create(
                 UserCreate(email="casey@example.com", password="password123")
             )
+            created.is_verified = True
+            await session.flush()
 
-            with (
-                patch(
-                    "app.services.user_service.AuthService.send_verification_email",
-                    new_callable=AsyncMock,
-                ),
-                patch("app.services.user_service.purge_user_tokens", AsyncMock()),
-            ):
-                updated = await user_service.update(
-                    created.id, UserUpdate(email="Casey@example.com"), uuid7()
-                )
+            updated = await user_service.update(
+                created.id, UserUpdate(email="Casey@example.com"), uuid7()
+            )
 
         assert updated is not None
         assert updated.email == "Casey@example.com"
+        assert updated.pending_email is None
+        assert updated.is_verified is True
+        assert mails.mock_calls == []
 
     @pytest.mark.asyncio
     async def test_admin_update_without_email_change_keeps_verification(

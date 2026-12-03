@@ -253,22 +253,22 @@ class UserService:
         if data.role is not None:
             update_data["role"] = data.role
 
-        # Check for email conflicts if email is being changed.
-        email_changing = False
-        if data.email is not None and data.email != user.email:
-            email_changing = True
-            existing = await self.user_repository.get_by_email(data.email)
-            if existing and existing.id != user.id:
-                raise UserServiceError("Email already in use")
-            update_data["is_verified"] = False
+        # A new address waits in `pending_email` until its link is opened.
+        email_pending = (
+            data.email is not None
+            and data.email != user.email
+            and await self._is_new_address(user, data.email)
+        )
+        if email_pending:
+            update_data["pending_email"] = update_data.pop("email")
 
         if update_data:
             updated_user = await self.user_repository.update(user_id, update_data)
             if not updated_user:
                 return None
             user = updated_user
-            if email_changing:
-                await self._reverify_email(user)
+            if email_pending:
+                await self._request_email_change(user)
 
             # Log update. `changes` lands in `AuditLog.changes`, a plain
             # unencrypted JSON column, so PII values (e.g. the new email)
@@ -382,6 +382,45 @@ class UserService:
 
         refreshed_user = await self.user_repository.get(user.id)
         return refreshed_user or user
+
+    async def _is_new_address(self, user: User, email: str) -> bool:
+        """Whether moving `user` to `email` has to wait for its link.
+
+        Lookups ignore letter case, so the account's own address typed in
+        another case finds the account itself. That one applies at once,
+        there is nothing new to prove.
+
+        Args:
+            user: The user changing address.
+            email: The address asked for.
+
+        Returns:
+            True when no account holds the address yet.
+
+        Raises:
+            UserServiceError: If another account holds the address.
+        """
+        existing = await self.user_repository.get_by_email(email)
+        if existing and existing.id != user.id:
+            raise UserServiceError("Email already in use")
+        return existing is None
+
+    async def _request_email_change(self, user: User) -> None:
+        """Mail the pending address the link that completes the change.
+
+        Called once `user.pending_email` holds the new address. Links mailed
+        to the current address stay good, it is still the account's address
+        until the new one is proven, see `AuthService.verify_user`. The
+        per-user cooldown on verification mail is swallowed, as elsewhere,
+        the person can ask again from `POST /auth/send-verification-email`.
+
+        Args:
+            user: The user, with the new address pending.
+        """
+        try:
+            await AuthService(self.session).send_verification_email(user)
+        except TokenRateLimitError:
+            logger.info("verification_email_throttled", user_id=str(user.id))
 
     async def _reverify_email(self, user: User) -> None:
         """Revoke mailed links and ask the new address to prove itself.
