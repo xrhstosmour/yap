@@ -625,8 +625,6 @@ async def send_verification_email(
         )
 
     service = AuthService(session)
-    # NOTE: Consider adding a per-user cooldown between verification email sends
-    # to prevent email flooding abuse.
     await service.send_verification_email(current_user)
 
 

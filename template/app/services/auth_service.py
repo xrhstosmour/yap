@@ -685,12 +685,12 @@ class AuthService:
         verification URL, and dispatches a Celery email task.
         The token expires after 24 hours.
 
-        NOTE: Sending verification emails is rate-limited by the
-        general user rate limiter. Projects may want to add an
-        additional cooldown window (e.g. 60s) between sends.
-
         Args:
             user: User whose email address should be verified.
+
+        Raises:
+            TokenRateLimitError: If a link went out to this user in the last
+                minute, which the API answers with a 429.
         """
         from app.core.security import create_email_verification_token
 
