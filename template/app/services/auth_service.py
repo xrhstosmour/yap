@@ -218,6 +218,7 @@ class AuthService:
         subject: str,
         template_name: str,
         url_field_name: str = "url",
+        recipient: str | None = None,
     ) -> None:
         """Queue a single-use token email (verification, reset, magic link).
 
@@ -233,11 +234,15 @@ class AuthService:
             template_name: Email template file name (e.g. "verification.html").
             url_field_name: Template context key for the generated URL
                 (e.g. "verification_url", "reset_url", "login_url").
+            recipient: Address to mail instead of the account's own. An email
+                change mails the address it is moving to, and nothing of the
+                current one goes along.
         """
         from app.tasks.email import send_template_email_task
 
         token = await token_factory
         url = f"{settings.FRONTEND_HOST}{url_path}?token={token}"
+        to_email = recipient or user.email
 
         # NOTE: send_template_email_task.delay() is a Celery sync call.
         # Celery tasks are designed to be dispatched synchronously with .delay()
@@ -245,11 +250,11 @@ class AuthService:
         # the task is serialized and handed off to the broker, not executed inline.
         try:
             send_template_email_task.delay(
-                to_email=user.email,
+                to_email=to_email,
                 subject=subject,
                 template_name=template_name,
                 context={
-                    "name": user.full_name or user.email,
+                    "name": user.full_name or to_email,
                     url_field_name: url,
                     "project": settings.PRODUCT_NAME,
                 },
@@ -683,7 +688,8 @@ class AuthService:
 
         Generates a single-use Redis-backed token, builds the
         verification URL, and dispatches a Celery email task.
-        The token expires after 24 hours.
+        The token expires after 24 hours. With an email change waiting, the
+        link goes to the new address instead and completes the change.
 
         Args:
             user: User whose email address should be verified.
@@ -694,13 +700,22 @@ class AuthService:
         """
         from app.core.security import create_email_verification_token
 
+        if user.pending_email:
+            address = user.pending_email
+            subject = f"Confirm your new email, {settings.PRODUCT_NAME}"
+            template_name = "email_change.html"
+        else:
+            address = user.email
+            subject = f"Verify your email, {settings.PRODUCT_NAME}"
+            template_name = "verification.html"
         await self._send_token_email(
             user=user,
-            token_factory=create_email_verification_token(user.id, user.email),
+            token_factory=create_email_verification_token(user.id, address),
             url_path="/auth/verify-email",
-            subject=f"Verify your email, {settings.PRODUCT_NAME}",
-            template_name="verification.html",
+            subject=subject,
+            template_name=template_name,
             url_field_name="verification_url",
+            recipient=address,
         )
         logger.info("verification_email_queued", user_id=str(user.id))
 

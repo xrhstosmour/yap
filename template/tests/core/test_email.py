@@ -390,6 +390,18 @@ class TestEmailTemplates:
         assert "Welcome, Alice" in html
         assert "Your TestApp account is ready." in html
 
+    def test_the_email_change_carries_its_link_and_not_the_name(self) -> None:
+        """The new address may belong to somebody else until its link is opened."""
+        from app.core.email import _get_jinja2_env
+
+        template = _get_jinja2_env().get_template("email_change.html")
+        html = template.render(**self._CONTEXT)
+
+        address = self._CONTEXT["verification_url"]
+        assert html.count(f'href="{address}"') == 2
+        assert "Alice" not in html
+        assert "TestApp" in html
+
 
 class TestPlainText:
     """The plain text part reads on its own."""

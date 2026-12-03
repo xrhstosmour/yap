@@ -444,6 +444,44 @@ class TestEmailVerification:
         assert "already verified" in response.json()["detail"]
 
     @pytest.mark.usefixtures("override_get_async_session")
+    async def test_send_verification_email_with_a_change_waiting(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A verified account moving address can ask for the new link again."""
+        auth_service = AuthService(cast(AsyncSession, session))
+        user = await auth_service.register(
+            RegisterRequest(email="staying@{{ project_slug }}.com", password="password123")
+        )
+        await auth_service.verify_user(user.id, crypto.hash_for_search(user.email))
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "moving@{{ project_slug }}.com"}
+            )
+        access_token = create_access_token(subject=user.id)
+
+        async def _fake_create_token(_user_id, _email):
+            return "test-verification-token"
+
+        monkeypatch.setattr(
+            "app.core.security.create_email_verification_token",
+            _fake_create_token,
+        )
+
+        response = await client.post(
+            "/api/v1/auth/send-verification-email",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+
+        assert response.status_code == 204
+        task = sys.modules["app.tasks.email"].send_template_email_task
+        sent = task.delay.call_args.kwargs
+        assert sent["to_email"] == "moving@{{ project_slug }}.com"
+        assert sent["template_name"] == "email_change.html"
+
+    @pytest.mark.usefixtures("override_get_async_session")
     async def test_verify_email_success(
         self,
         client: AsyncClient,

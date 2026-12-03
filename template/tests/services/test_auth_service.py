@@ -1952,6 +1952,35 @@ class TestEmailTokens:
         assert call_kwargs["url_field_name"] == "verification_url"
 
     @pytest.mark.asyncio
+    async def test_send_verification_email_with_a_change_waiting(
+        self, session: AsyncSession
+    ) -> None:
+        """The link goes to the new address, bound to it, and completes the change."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="staying2@example.com", password="password123")
+        )
+        with system_context():
+            moving = await auth_service.user_repository.update(
+                user.id, {"pending_email": "moving@example.com"}
+            )
+        assert moving is not None
+
+        with (
+            patch(
+                "app.core.security.create_email_verification_token",
+                AsyncMock(return_value="verify-test-token"),
+            ) as create,
+            patch.object(auth_service, "_send_token_email", AsyncMock()) as mock_send,
+        ):
+            await auth_service.send_verification_email(moving)
+
+        create.assert_called_once_with(user.id, "moving@example.com")
+        call_kwargs = mock_send.call_args.kwargs
+        assert call_kwargs["recipient"] == "moving@example.com"
+        assert call_kwargs["template_name"] == "email_change.html"
+
+    @pytest.mark.asyncio
     async def test_send_password_reset_email_user_exists(
         self, session: AsyncSession
     ) -> None:
