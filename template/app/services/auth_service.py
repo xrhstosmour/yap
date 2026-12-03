@@ -658,10 +658,13 @@ class AuthService:
         logger.info("password_changed", user_id=str(user.id))
 
     async def verify_user(self, user_id: UUID, email_hash: str) -> None:
-        """Mark user as verified.
+        """Mark user as verified, or move them to the address they asked for.
 
         The link proves the address it was mailed to, so it only counts
-        while that is still the account's address.
+        while that is still the account's address or the one it is moving
+        to. A pending address becomes the account's only here: until then a
+        sign in that proves it through a provider finds no account to take
+        over. Once moved, links mailed to the old address are revoked.
 
         Args:
             user_id: User to verify.
@@ -669,19 +672,34 @@ class AuthService:
 
         Raises:
             UserNotFoundError: If the user no longer exists.
-            AuthenticationError: If the account's email changed since the
-                token was issued.
+            AuthenticationError: If the token is for neither address, or
+                another account took the pending one in the meantime, which
+                leaves the change waiting.
         """
+        moved = False
         # Bootstrapping identity from a verification token: the tenant
         # isn't known yet, that's what this lookup establishes.
         with system_context():
             user = await self.user_repository.get(user_id)
             if not user:
                 raise UserNotFoundError(f"User {user_id!s} not found.")
-            if email_hash not in crypto.hash_candidates_for_search(user.email):
+            pending = user.pending_email
+            if pending and email_hash in crypto.hash_candidates_for_search(pending):
+                holder = await self.user_repository.get_by_email(pending)
+                if holder and holder.id != user.id:
+                    raise AuthenticationError("Pending email is taken.")
+                await self.user_repository.update(
+                    user_id,
+                    {"email": pending, "pending_email": None, "is_verified": True},
+                )
+                moved = True
+            elif email_hash in crypto.hash_candidates_for_search(user.email):
+                await self.user_repository.set_verified(user_id)
+            else:
                 raise AuthenticationError("Verification token is for another email.")
-            await self.user_repository.set_verified(user_id)
-        logger.info("user_verified", user_id=str(user_id))
+        if moved:
+            await purge_user_tokens(user_id)
+        logger.info("user_verified", user_id=str(user_id), email_changed=moved)
 
     async def send_verification_email(self, user: User) -> None:
         """Queue an email verification message for the given user.

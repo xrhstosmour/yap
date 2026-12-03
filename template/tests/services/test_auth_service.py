@@ -590,6 +590,86 @@ class TestAuthService:
         assert reloaded.is_verified is False
 
     @pytest.mark.asyncio
+    async def test_verify_user_moves_the_account_to_the_waiting_address(
+        self, session: AsyncSession
+    ) -> None:
+        """The new address's own link completes the change and revokes older links."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="before@example.com", password="password123")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "after@example.com"}
+            )
+
+        with patch("app.services.auth_service.purge_user_tokens", AsyncMock()) as purge:
+            await auth_service.verify_user(
+                user.id, crypto.hash_for_search("after@example.com")
+            )
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.email == "after@example.com"
+        assert reloaded.pending_email is None
+        assert reloaded.is_verified is True
+        purge.assert_awaited_once_with(user.id)
+
+    @pytest.mark.asyncio
+    async def test_verify_user_with_the_current_address_link_leaves_the_change_waiting(
+        self, session: AsyncSession
+    ) -> None:
+        """Only the new address's own link moves the account there."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="current2@example.com", password="password123")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "next2@example.com"}
+            )
+
+        await auth_service.verify_user(
+            user.id, crypto.hash_for_search("current2@example.com")
+        )
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.email == "current2@example.com"
+        assert reloaded.pending_email == "next2@example.com"
+        assert reloaded.is_verified is True
+
+    @pytest.mark.asyncio
+    async def test_verify_user_leaves_the_change_waiting_when_the_address_was_taken(
+        self, session: AsyncSession
+    ) -> None:
+        """Another account registered the address first, so nothing moves."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="staying@example.com", password="password123")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "claimed@example.com"}
+            )
+        await auth_service.register(
+            RegisterRequest(email="claimed@example.com", password="password123")
+        )
+
+        with pytest.raises(AuthenticationError, match="taken"):
+            await auth_service.verify_user(
+                user.id, crypto.hash_for_search("claimed@example.com")
+            )
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.email == "staying@example.com"
+        assert reloaded.pending_email == "claimed@example.com"
+
+    @pytest.mark.asyncio
     async def test_refresh_tokens_blacklists_old_refresh_token(
         self, session: AsyncSession
     ) -> None:
