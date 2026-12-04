@@ -1,5 +1,6 @@
 """Integration tests for `Users` API endpoints."""
 
+import time
 from datetime import UTC
 from datetime import datetime
 from typing import cast
@@ -17,6 +18,7 @@ from app.core.encryption import encrypt
 from app.core.security import create_access_token
 from app.core.security import generate_password_hash
 from app.core.security import generate_totp_secret
+from app.core.security import generate_unusable_password_hash
 from app.core.tenant import system_context
 from app.main import app
 from app.models.user import UserRole
@@ -555,6 +557,44 @@ class TestUsersUpdateMe:
 
         assert response.status_code == 200
         assert response.json()["full_name"] == "New Name"
+
+    @pytest.mark.usefixtures("override_get_async_session")
+    @pytest.mark.parametrize(
+        ("age_seconds", "expected_status", "mails_sent"),
+        [(60, 200, 1), (3600, 401, 0), (None, 401, 0)],
+        ids=["recent", "old", "missing"],
+    )
+    async def test_update_me_email_change_without_a_password_needs_a_recent_sign_in(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        verification_mail: AsyncMock,
+        age_seconds: int | None,
+        expected_status: int,
+        mails_sent: int,
+    ) -> None:
+        """A Google or Apple account proves itself with a recent sign in."""
+        auth_service = _auth_service(session)
+        current_user = await auth_service.register(
+            RegisterRequest(email="social-me@{{ project_slug }}.com", password="password123")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                current_user.id, {"hashed_password": generate_unusable_password_hash()}
+            )
+        claims = (
+            {} if age_seconds is None else {"auth_time": int(time.time()) - age_seconds}
+        )
+        token = create_access_token(subject=current_user.id, additional_claims=claims)
+
+        response = await client.patch(
+            "/api/v1/users/me",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"email": "social-me-new@{{ project_slug }}.com"},
+        )
+
+        assert response.status_code == expected_status
+        assert verification_mail.await_count == mails_sent
 
 
 class TestUsersDelete:

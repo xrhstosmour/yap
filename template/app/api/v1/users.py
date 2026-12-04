@@ -106,7 +106,8 @@ async def get_me(current_user: CurrentUser) -> UserResponse:
     summary="Update current user",
     description=(
         "Update the currently authenticated user's profile. Changing the email "
-        "needs `current_password`, and `totp_code` as well when 2FA is on."
+        "needs `current_password` when the account has one, `totp_code` when "
+        "2FA is on, and a sign in less than ten minutes old when it has neither."
     ),
 )
 async def update_me(
