@@ -104,14 +104,34 @@ async def get_me(current_user: CurrentUser) -> UserResponse:
     "/me",
     response_model=UserResponse,
     summary="Update current user",
-    description="Update the currently authenticated user's profile.",
+    description=(
+        "Update the currently authenticated user's profile. Changing the email "
+        "needs `current_password` when the account has one, `totp_code` when "
+        "2FA is on, and a sign in less than ten minutes old when it has neither."
+    ),
 )
 async def update_me(
     data: UserUpdateMe,
     current_user: CurrentUser,
     session: SessionDependency,
+    auth_time: AuthTimeDependency,
 ) -> UserResponse:
-    """Update current user's profile."""
+    """Update current user's profile.
+
+    An email change goes through the same step-up check as deleting the
+    account, asking for the password as well when 2FA is on. The address
+    decides where a password reset goes, so with 2FA on, a session and the
+    password alone must not be enough to move it.
+    """
+    if data.email is not None and data.email != current_user.email:
+        await require_reauthentication(
+            session,
+            current_user,
+            data.current_password,
+            data.totp_code,
+            auth_time,
+            with_password=True,
+        )
     service = UserService(session)
     try:
         user = await service.update_profile(current_user, data)

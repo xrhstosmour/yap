@@ -23,6 +23,7 @@ from app.core.encryption import encrypted_column_names
 from app.core.logging import get_logger
 from app.core.security import TokenRateLimitError
 from app.core.security import generate_password_hash
+from app.core.security import is_password_usable
 from app.core.security import purge_user_tokens
 from app.core.security import revoke_apple_token
 from app.core.security import verify_password
@@ -297,9 +298,9 @@ class UserService:
         """Update own profile.
 
         Supports updating name, handle, bio, avatar, email, phone, and
-        password with proper verification. When email changes or a new
-        password is set, the current_password must be provided and
-        verified. A new email waits in `pending_email` until its link is
+        password with proper verification. A new password needs the
+        current_password, and so does a new email when the account has a
+        password. A new email waits in `pending_email` until its link is
         opened, and a new password cancels a change still waiting.
 
         Args:
@@ -339,8 +340,12 @@ class UserService:
         email_changing = isinstance(data.email, str) and data.email != user.email
         password_changing = data.new_password is not None
 
-        # Require current_password for email change or password change.
-        if email_changing or password_changing:
+        # An account made by a Google or Apple sign in has no password to
+        # give, so its email change rests on the step-up in `update_me`
+        # alone, a recent sign in or its authenticator code.
+        if password_changing or (
+            email_changing and is_password_usable(user.hashed_password)
+        ):
             if not data.current_password:
                 raise UserServiceError("Current password is required for this change")
             if not await asyncio.to_thread(

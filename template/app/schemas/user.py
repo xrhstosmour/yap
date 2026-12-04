@@ -104,6 +104,12 @@ class UserUpdateMe(BaseSchema):
         max_length=MAX_PASSWORD_BYTES,
         description="New password (optional)",
     )
+    totp_code: str | None = Field(
+        default=None,
+        min_length=6,
+        max_length=6,
+        description="Authenticator code, needed with an email change when 2FA is on",
+    )
 
 
 class UserResponse(UserBase):

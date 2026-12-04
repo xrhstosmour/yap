@@ -19,6 +19,7 @@ from sqlmodel import select
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.security import TokenRateLimitError
+from app.core.security import generate_unusable_password_hash
 from app.core.tenant import system_context
 from app.models.audit_log import AuditAction
 from app.models.audit_log import AuditLog
@@ -646,6 +647,43 @@ class TestUpdateProfile:
         ):
             with pytest.raises(UserServiceError, match=message):
                 await mock_user_service.update_profile(user, data)
+
+        mock_user_service.user_repository.update.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_an_account_without_a_password_changes_its_email_without_one(
+        self, mock_user_service: UserService, mails: MagicMock
+    ) -> None:
+        """A Google or Apple account has no password to give for its email change."""
+        user = _make_user_mock(
+            email="old@example.com", hashed_password=generate_unusable_password_hash()
+        )
+        updated = _make_user_mock(
+            email="old@example.com", pending_email="new@example.com", id=user.id
+        )
+        mock_user_service.user_repository.get_by_email = AsyncMock(return_value=None)
+        mock_user_service.user_repository.update = AsyncMock(return_value=updated)
+        mock_user_service.user_repository.get = AsyncMock(return_value=updated)
+
+        data = UserUpdateMe.model_construct(email="new@example.com")
+        await mock_user_service.update_profile(user, data)
+
+        mock_user_service.user_repository.update.assert_awaited_once_with(
+            user.id, {"pending_email": "new@example.com"}
+        )
+        mails.link.assert_awaited_once_with(updated)
+
+    @pytest.mark.asyncio
+    async def test_an_account_without_a_password_still_needs_one_for_a_new_password(
+        self, mock_user_service: UserService
+    ) -> None:
+        """Only the email change skips the password, setting one still asks for it."""
+        user = _make_user_mock(hashed_password=generate_unusable_password_hash())
+        mock_user_service.user_repository.update = AsyncMock()
+
+        data = UserUpdateMe.model_construct(new_password="new-password-1")
+        with pytest.raises(UserServiceError, match="Current password is required"):
+            await mock_user_service.update_profile(user, data)
 
         mock_user_service.user_repository.update.assert_not_awaited()
 
