@@ -209,6 +209,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 - Pin that an email change through `update_profile` needs `current_password` when the account has one
 - Ask for the authenticator code in `totp_code` as well as `current_password` before an email change through `PATCH /users/me` when 2FA is on, checking the password first so a wrong one spends no code, and answer a missing or wrong proof there with 401 `REAUTH_REQUIRED` instead of 400, counting wrong passwords against the password proof attempt limit
 - Let an account with no password, made by a Google or Apple sign in, change its email through `PATCH /users/me` after a sign in less than ten minutes old
+- Ask for the authenticator code in `totp_code` as well as the current password before a password change through `POST /auth/change-password` or `PATCH /users/me` when 2FA is on, checking the password first so a wrong one spends no code, and answer a missing or wrong proof there with 401 `REAUTH_REQUIRED` instead of 400, counting wrong passwords against the password proof attempt limit
 - Run the vendored `PostgreSQL` as its own user, uid 70, the server no longer starts as root and the entrypoint skips the outdated `gosu`
 - Move the vendored `Redis` and the CI service to `8.10-alpine`, `7.4` carried high `OpenSSL` findings fixed only on the 8 line
 - Patch the vendored `Traefik` to `v3.7.15`, `nginx` to `1.30-alpine` and `SeaweedFS` to `4.48`, clearing their fixed high and critical vulnerabilities
