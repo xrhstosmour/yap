@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Generator
 from datetime import UTC
 from datetime import datetime
@@ -40,14 +41,23 @@ def _user_service(session: AsyncSession) -> UserService:
 
 
 @pytest.fixture(name="mails")
-def mails_fixture() -> Generator[MagicMock]:
-    """Record the mail an email change sends, the link as `link`."""
+def mails_fixture(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMock]:
+    """Record the mail an email change sends, the link as `link`.
+
+    The notice to the current address goes through the mail queue, which is
+    stood in for and recorded as `notice`, so no test reaches a broker.
+    """
     mails = MagicMock()
+    notice = MagicMock()
+    monkeypatch.setitem(
+        sys.modules, "app.tasks.email", MagicMock(send_template_email_task=notice)
+    )
     with patch(
         "app.services.user_service.AuthService.send_verification_email",
         new_callable=AsyncMock,
     ) as link:
         mails.attach_mock(link, "link")
+        mails.attach_mock(notice, "notice")
         yield mails
 
 
@@ -691,7 +701,7 @@ class TestUpdateProfile:
     async def test_update_email_survives_the_verification_cooldown(
         self, mock_user_service: UserService, mails: MagicMock
     ) -> None:
-        """A throttled verification mail must not fail the email change."""
+        """A throttled link must not fail the email change or hold back the notice."""
         user = _make_user_mock(email="old@example.com")
         updated = _make_user_mock(
             email="old@example.com", pending_email="new@example.com", id=user.id
@@ -708,6 +718,7 @@ class TestUpdateProfile:
             result = await mock_user_service.update_profile(user, data)
 
         assert result is updated
+        mails.notice.delay.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_new_password_revokes_mailed_links(
@@ -899,8 +910,102 @@ class TestUpdateProfile:
         call_data = mock_user_service.user_repository.update.await_args.args[1]
         assert str(call_data["token_version"]) == str(User.token_version + 1)
 
+    @pytest.mark.asyncio
+    async def test_an_email_change_tells_the_current_address(
+        self, mock_user_service: UserService, mails: MagicMock
+    ) -> None:
+        """The address being left hears of the change, with the new one masked."""
+        user = _make_user_mock(email="old@example.com")
+        updated = _make_user_mock(
+            email="old@example.com", pending_email="new@example.org", id=user.id
+        )
+        mock_user_service.user_repository.get_by_email = AsyncMock(return_value=None)
+        mock_user_service.user_repository.update = AsyncMock(return_value=updated)
+        mock_user_service.user_repository.get = AsyncMock(return_value=updated)
 
-# delete_me
+        data = UserUpdateMe.model_construct(
+            email="new@example.org", current_password="correct-password"
+        )
+        with patch("app.services.user_service.verify_password", return_value=True):
+            await mock_user_service.update_profile(user, data)
+
+        mails.notice.delay.assert_called_once()
+        sent = mails.notice.delay.call_args.kwargs
+        assert sent["to_email"] == "old@example.com"
+        assert sent["template_name"] == "email_change_notice.html"
+        assert sent["context"]["masked_email"] == "***@example.org"
+        assert sent["context"]["by_administrator"] is False
+        assert "new@example.org" not in str(sent)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "changes",
+        [{"email": "test@example.com"}, {"full_name": "New Name"}],
+        ids=["same address", "name only"],
+    )
+    async def test_no_notice_without_an_email_change(
+        self,
+        mock_user_service: UserService,
+        mails: MagicMock,
+        changes: dict[str, str],
+    ) -> None:
+        """Saving the profile without a new address mails nobody."""
+        user = _make_user_mock()
+        mock_user_service.user_repository.update = AsyncMock(return_value=user)
+        mock_user_service.user_repository.get = AsyncMock(return_value=user)
+
+        await mock_user_service.update_profile(
+            user, UserUpdateMe.model_construct(**changes)
+        )
+
+        assert mails.mock_calls == []
+
+    @pytest.mark.asyncio
+    async def test_no_notice_for_a_refused_email_change(
+        self, mock_user_service: UserService, mails: MagicMock
+    ) -> None:
+        """A change refused for a wrong password tells the current address nothing."""
+        user = _make_user_mock()
+        mock_user_service.user_repository.update = AsyncMock()
+
+        data = UserUpdateMe.model_construct(
+            email="new@example.org", current_password="wrong-password"
+        )
+        with (
+            patch("app.services.user_service.verify_password", return_value=False),
+            pytest.raises(UserServiceError, match="incorrect"),
+        ):
+            await mock_user_service.update_profile(user, data)
+
+        assert mails.mock_calls == []
+        mock_user_service.user_repository.update.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_an_email_change_survives_a_mail_queue_outage(
+        self, mock_user_service: UserService, mails: MagicMock
+    ) -> None:
+        """A refused notice is logged, and the new address still gets its link."""
+        user = _make_user_mock(email="old@example.com")
+        updated = _make_user_mock(
+            email="old@example.com", pending_email="new@example.org", id=user.id
+        )
+        mock_user_service.user_repository.get_by_email = AsyncMock(return_value=None)
+        mock_user_service.user_repository.update = AsyncMock(return_value=updated)
+        mock_user_service.user_repository.get = AsyncMock(return_value=updated)
+        mails.notice.delay.side_effect = ConnectionError("broker unreachable")
+
+        data = UserUpdateMe.model_construct(
+            email="new@example.org", current_password="correct-password"
+        )
+        with (
+            patch("app.services.user_service.verify_password", return_value=True),
+            patch("app.services.user_service.logger") as log,
+        ):
+            result = await mock_user_service.update_profile(user, data)
+
+        assert result is updated
+        mails.link.assert_awaited_once_with(updated)
+        assert log.warning.call_args.args[0] == "email_task_dispatch_failed"
 
 
 class TestDeleteMe:
@@ -1435,6 +1540,30 @@ class TestAdminUpdate:
         assert result is existing
         mock_user_service.user_repository.update.assert_not_called()
         mock_user_service.audit_repository.log_user_action_safe.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_an_administrator_email_change_tells_the_current_address(
+        self, mock_user_service: UserService, mails: MagicMock
+    ) -> None:
+        """The owner hears that an administrator asked for the change."""
+        user_id = uuid4()
+        existing = _make_user_mock(id=user_id, email="old@example.com")
+        updated = _make_user_mock(
+            id=user_id, email="old@example.com", pending_email="new@example.org"
+        )
+        mock_user_service.user_repository.get = AsyncMock(return_value=existing)
+        mock_user_service.user_repository.get_by_email = AsyncMock(return_value=None)
+        mock_user_service.user_repository.update = AsyncMock(return_value=updated)
+        mock_user_service.audit_repository.log_user_action_safe = AsyncMock()
+
+        data = UserUpdate.model_construct(email="new@example.org")
+        await mock_user_service.update(user_id, data, updated_by=uuid4())
+
+        mails.notice.delay.assert_called_once()
+        sent = mails.notice.delay.call_args.kwargs
+        assert sent["to_email"] == "old@example.com"
+        assert sent["context"]["masked_email"] == "***@example.org"
+        assert sent["context"]["by_administrator"] is True
 
 
 # UserServiceError

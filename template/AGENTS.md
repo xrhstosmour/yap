@@ -36,9 +36,10 @@ background tasks, and comprehensive security features.
   bumped, mailed links revoked, passkeys, 2FA and API keys removed, email marked
   verified. An email change waits in `pending_email`, so the account keeps its address
   until the link mailed to the new one is opened, and a password change or reset drops
-  it. A verification link is bound to the address it was mailed to. One live reset,
-  magic link and verification token per user, all revoked on a password change or once
-  an email change completes.
+  it. Each change request also mails the current address a notice, with the new address
+  masked, whether the owner or an administrator asked. A verification link is bound to
+  the address it was mailed to. One live reset, magic link and verification token per
+  user, all revoked on a password change or once an email change completes.
 
 ### Multi-tenancy
 - `tenant_id` on all models via `BaseModel`.

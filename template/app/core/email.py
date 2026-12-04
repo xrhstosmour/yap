@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 _jinja2_env: jinja2.Environment | None = None
 
 
-def _mask_email(email_addr: str) -> str:
-    """Mask an email address for logging, keeping it non-identifying.
+def mask_email(email_addr: str) -> str:
+    """Mask an email address for logs and notices, keeping it non-identifying.
 
     Drops the local part entirely, a one-character prefix (e.g.
     "a***@example.com" for "a@example.com") still reproduces a short
@@ -62,7 +62,7 @@ def _sanitize_error(error: Exception, email_addr: str) -> str:
     """
     message = str(error)
     if email_addr:
-        message = message.replace(email_addr, _mask_email(email_addr))
+        message = message.replace(email_addr, mask_email(email_addr))
     return message
 
 
@@ -262,7 +262,7 @@ async def send_batch_emails(
         except Exception as e:
             logger.error(
                 "batch_email_failed",
-                recipient=_mask_email(str(email_addr)),
+                recipient=mask_email(str(email_addr)),
                 error=_sanitize_error(e, str(email_addr)),
             )
             return False

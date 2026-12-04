@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% set heading = "A request to change your email" %}
+{% set preheader = ("An administrator" if by_administrator else "Someone") ~ " asked to change the email on your " ~ project ~ " account." %}
+{% block content %}
+{% if by_administrator %}
+<p style="margin: 0 0 16px;">An administrator asked to change the email on your {{ project }} account from this address to {{ masked_email }}. The change happens once that address is confirmed.</p>
+{% else %}
+<p style="margin: 0 0 16px;">Someone signed in to your {{ project }} account asked to change its email from this address to {{ masked_email }}. The change happens once that address is confirmed.</p>
+{% endif %}
+{% endblock %}
+{% block note %}
+{% if by_administrator %}
+<p style="margin: 0; font-size: 13px; color: #71717a;">If you did not expect this, ask for a password reset for this address now. While the change still waits, the reset cancels it and signs everyone out of your account.</p>
+{% else %}
+<p style="margin: 0; font-size: 13px; color: #71717a;">If that was you, there is nothing to do. If it was not, ask for a password reset for this address now. While the change still waits, the reset cancels it and signs everyone out of your account.</p>
+{% endif %}
+{% endblock %}

@@ -381,6 +381,32 @@ class TestEmailTemplates:
         assert "Alice" in html
         assert "TestApp" in html
 
+    @pytest.mark.parametrize(
+        ("by_administrator", "shown", "hidden"),
+        [
+            (False, "Someone signed in to your TestApp account", "An administrator"),
+            (True, "An administrator asked", "Someone signed in"),
+        ],
+        ids=["self_service", "administrator"],
+    )
+    def test_the_change_notice_says_who_asked_and_masks_the_address(
+        self, by_administrator: bool, shown: str, hidden: str
+    ) -> None:
+        """The notice names who asked, masks the new address, and has no link."""
+        from app.core.email import _get_jinja2_env
+
+        template = _get_jinja2_env().get_template("email_change_notice.html")
+        html = template.render(
+            project="TestApp",
+            masked_email="***@example.org",
+            by_administrator=by_administrator,
+        )
+
+        assert shown in html
+        assert hidden not in html
+        assert "***@example.org" in html
+        assert "href=" not in html
+
     def test_the_welcome_names_the_user(self) -> None:
         """Its placeholders were once consumed when the project was made."""
         from app.core.email import _get_jinja2_env
