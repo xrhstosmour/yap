@@ -108,7 +108,7 @@ class UserUpdateMe(BaseSchema):
         default=None,
         min_length=6,
         max_length=6,
-        description="Authenticator code, needed with an email change when 2FA is on",
+        description="Authenticator code, for an email or password change with 2FA on",
     )
 
 

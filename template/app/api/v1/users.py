@@ -106,8 +106,9 @@ async def get_me(current_user: CurrentUser) -> UserResponse:
     summary="Update current user",
     description=(
         "Update the currently authenticated user's profile. Changing the email "
-        "needs `current_password` when the account has one, `totp_code` when "
-        "2FA is on, and a sign in less than ten minutes old when it has neither."
+        "or the password needs `current_password` when the account has one and "
+        "`totp_code` when 2FA is on. An account with neither changes its email "
+        "after a sign in less than ten minutes old."
     ),
 )
 async def update_me(
@@ -118,12 +119,15 @@ async def update_me(
 ) -> UserResponse:
     """Update current user's profile.
 
-    An email change goes through the same step-up check as deleting the
-    account, asking for the password as well when 2FA is on. The address
-    decides where a password reset goes, so with 2FA on, a session and the
-    password alone must not be enough to move it.
+    An email or password change goes through the same step-up check as
+    deleting the account, asking for the password as well when 2FA is on.
+    The address decides where a password reset goes and a new password
+    signs every session out, so with 2FA on, a session and the password
+    alone must not be enough for either.
     """
-    if data.email is not None and data.email != current_user.email:
+    email_changing = data.email is not None and data.email != current_user.email
+    # One check covers both changes, a second would find the code used.
+    if email_changing or data.new_password is not None:
         await require_reauthentication(
             session,
             current_user,

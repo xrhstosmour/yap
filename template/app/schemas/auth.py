@@ -141,6 +141,7 @@ class PasswordChangeRequest(BaseSchema):
     Attributes:
         current_password: User's current password
         new_password: New password (min 8 characters)
+        totp_code: Authenticator code, needed when 2FA is on
     """
 
     current_password: PasswordString = Field(
@@ -148,6 +149,12 @@ class PasswordChangeRequest(BaseSchema):
     )
     new_password: PasswordString = Field(
         min_length=8, max_length=MAX_PASSWORD_BYTES, description="New password"
+    )
+    totp_code: str | None = Field(
+        default=None,
+        min_length=6,
+        max_length=6,
+        description="Authenticator code, needed when 2FA is on",
     )
 
 
