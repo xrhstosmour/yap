@@ -21,6 +21,7 @@ from app.core.security import create_access_token
 from app.core.security import generate_password_hash
 from app.core.security import generate_totp_secret
 from app.core.security import generate_unusable_password_hash
+from app.core.security import verify_password
 from app.core.tenant import system_context
 from app.main import app
 from app.models.user import UserRole
@@ -55,6 +56,15 @@ async def _turn_on_2fa(auth_service: AuthService, user_id: UUID) -> str:
             },
         )
     return secret
+
+
+async def _password_matches(
+    auth_service: AuthService, user_id: UUID, password: str
+) -> bool:
+    """Read the stored hash back and check it against `password`."""
+    with system_context():
+        stored = await auth_service.user_repository.get(user_id)
+    return stored is not None and verify_password(password, stored.hashed_password)
 
 
 @pytest.fixture(name="client")
@@ -537,6 +547,65 @@ class TestUsersUpdateMe:
         assert response.json()["detail"]["code"] == "REAUTH_REQUIRED"
         code_check.assert_not_awaited()
         verification_mail.assert_not_awaited()
+
+    @pytest.mark.usefixtures("override_get_async_session", "no_totp_attempt_counter")
+    @pytest.mark.parametrize("code", [None, "000000"])
+    async def test_update_me_password_change_needs_the_authenticator_code_with_2fa_on(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        code: str | None,
+    ) -> None:
+        """With 2FA on, the password alone does not set a new one."""
+        auth_service = _auth_service(session)
+        current_user = await auth_service.register(
+            RegisterRequest(email="2fa-pw@{{ project_slug }}.com", password="password123")
+        )
+        await _turn_on_2fa(auth_service, current_user.id)
+        token = create_access_token(subject=current_user.id)
+        body = {"current_password": "password123", "new_password": "newpassword123"}
+        if code is not None:
+            body["totp_code"] = code
+
+        response = await client.patch(
+            "/api/v1/users/me",
+            headers={"Authorization": f"Bearer {token}"},
+            json=body,
+        )
+
+        assert response.status_code == 401
+        assert response.json()["detail"]["code"] == "REAUTH_REQUIRED"
+        assert await _password_matches(auth_service, current_user.id, "password123")
+
+    @pytest.mark.usefixtures("override_get_async_session", "no_totp_attempt_counter")
+    async def test_update_me_password_change_with_the_authenticator_code_goes_through(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """With 2FA on, the password and a fresh code set the new one."""
+        # The replay guard keeps used codes in Redis.
+        monkeypatch.setattr(TwoFactorAuthService, "_prevent_replay", AsyncMock())
+        auth_service = _auth_service(session)
+        current_user = await auth_service.register(
+            RegisterRequest(email="2fa-pw-ok@{{ project_slug }}.com", password="password123")
+        )
+        secret = await _turn_on_2fa(auth_service, current_user.id)
+        token = create_access_token(subject=current_user.id)
+
+        response = await client.patch(
+            "/api/v1/users/me",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "current_password": "password123",
+                "new_password": "newpassword123",
+                "totp_code": pyotp.TOTP(secret).now(),
+            },
+        )
+
+        assert response.status_code == 200
+        assert await _password_matches(auth_service, current_user.id, "newpassword123")
 
     @pytest.mark.usefixtures("override_get_async_session")
     @pytest.mark.parametrize(
