@@ -46,8 +46,12 @@ async def require_reauthentication(
     password: str | None,
     totp_code: str | None,
     auth_time: int | None,
+    *,
+    with_password: bool = False,
 ) -> None:
     """Refuse the request unless the owner just proved themselves.
+
+    `with_password` is passed on to `require_fresh_proof`.
 
     Raises:
         HTTPException: 401 with `code` `REAUTH_REQUIRED` when the proof is
@@ -55,7 +59,9 @@ async def require_reauthentication(
             when the account's second factor is unreadable.
     """
     try:
-        await require_fresh_proof(session, user, password, totp_code, auth_time)
+        await require_fresh_proof(
+            session, user, password, totp_code, auth_time, with_password=with_password
+        )
     except ReauthenticationRequiredError as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

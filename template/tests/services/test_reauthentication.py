@@ -150,3 +150,66 @@ class TestAccountWithoutPassword:
 
         with pytest.raises(ReauthenticationRequiredError):
             await require_fresh_proof(MagicMock(), user, None, None, auth_time)
+
+
+class TestTwoFactorAccountWithPassword:
+    """A change the password must also guard asks a 2FA account for both."""
+
+    @pytest.mark.asyncio
+    async def test_the_password_and_a_valid_code_pass(self) -> None:
+        """The right password and a current code are accepted."""
+        user, secret = TestTwoFactorAccount._enrolled()
+
+        await require_fresh_proof(
+            MagicMock(),
+            user,
+            "correct-password",
+            pyotp.TOTP(secret).now(),
+            None,
+            with_password=True,
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("password", [None, "wrong-password"])
+    async def test_a_missing_or_wrong_password_spends_no_code(
+        self, password: str | None
+    ) -> None:
+        """The password is checked first, so the code stays unused for the owner."""
+        user, secret = TestTwoFactorAccount._enrolled()
+
+        with (
+            patch.object(
+                TwoFactorAuthService, "verify_proof_code", AsyncMock()
+            ) as code_check,
+            pytest.raises(ReauthenticationRequiredError),
+        ):
+            await require_fresh_proof(
+                MagicMock(),
+                user,
+                password,
+                pyotp.TOTP(secret).now(),
+                None,
+                with_password=True,
+            )
+
+        code_check.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_the_right_password_still_needs_the_code(self) -> None:
+        """Knowing the password does not stand in for the second factor."""
+        user, _ = TestTwoFactorAccount._enrolled()
+
+        with pytest.raises(ReauthenticationRequiredError):
+            await require_fresh_proof(
+                MagicMock(), user, "correct-password", None, None, with_password=True
+            )
+
+    @pytest.mark.asyncio
+    async def test_an_account_without_a_password_gives_only_the_code(self) -> None:
+        """A Google or Apple account with 2FA has no password to add."""
+        user, secret = TestTwoFactorAccount._enrolled()
+        user.hashed_password = generate_unusable_password_hash()
+
+        await require_fresh_proof(
+            MagicMock(), user, None, pyotp.TOTP(secret).now(), None, with_password=True
+        )

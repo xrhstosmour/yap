@@ -33,6 +33,8 @@ async def require_fresh_proof(
     password: str | None,
     totp_code: str | None,
     auth_time: int | None,
+    *,
+    with_password: bool = False,
 ) -> None:
     """Demand fresh proof that the owner is behind the session.
 
@@ -43,12 +45,17 @@ async def require_fresh_proof(
     the window. Accounts made before the claim existed carry none and sign
     in again.
 
+    `with_password` asks a 2FA account for its password as well as the
+    code, for a change that knowing the password must also guard.
+
     Args:
         session: Database session.
         user: The signed-in user.
         password: Password sent with the request, if any.
         totp_code: Authenticator code sent with the request, if any.
         auth_time: `auth_time` claim of the access token, if it has one.
+        with_password: Also ask a 2FA account for its password, when it has
+            a usable one.
 
     Raises:
         ReauthenticationRequiredError: If the proof is missing, wrong or old.
@@ -56,6 +63,17 @@ async def require_fresh_proof(
         TwoFactorError: If the account's TOTP secret cannot be read.
     """
     two_factor = TwoFactorAuthService(session)
+    has_password = is_password_usable(user.hashed_password)
+
+    # The password goes first, on an attempt counter of its own, so a wrong
+    # one is refused before it can spend an authenticator code.
+    if has_password and (with_password or not user.is_2fa_enabled):
+        if not password:
+            raise ReauthenticationRequiredError("The account password is required.")
+        try:
+            await two_factor.verify_proof_password(user, password)
+        except InvalidProofPasswordError as error:
+            raise ReauthenticationRequiredError(str(error)) from error
 
     if user.is_2fa_enabled:
         if not totp_code:
@@ -64,12 +82,7 @@ async def require_fresh_proof(
             await two_factor.verify_proof_code(user, totp_code)
         except InvalidTOTPError as error:
             raise ReauthenticationRequiredError(str(error)) from error
-    elif is_password_usable(user.hashed_password):
-        if not password:
-            raise ReauthenticationRequiredError("The account password is required.")
-        try:
-            await two_factor.verify_proof_password(user, password)
-        except InvalidProofPasswordError as error:
-            raise ReauthenticationRequiredError(str(error)) from error
-    elif auth_time is None or time.time() - auth_time > REAUTH_WINDOW_SECONDS:
+    elif not has_password and (
+        auth_time is None or time.time() - auth_time > REAUTH_WINDOW_SECONDS
+    ):
         raise ReauthenticationRequiredError("Sign in again to continue.")
