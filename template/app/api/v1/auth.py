@@ -541,17 +541,32 @@ async def logout(
     "/change-password",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Change password",
-    description="Change the current user's password.",
+    description=(
+        "Change the current user's password. Needs `current_password`, and "
+        "`totp_code` as well when 2FA is on."
+    ),
 )
 async def change_password(
     data: PasswordChangeRequest,
     current_user: CurrentUser,
     session: SessionDependency,
+    auth_time: AuthTimeDependency,
 ) -> None:
     """Change the current user's password.
 
-    Requires the current password for verification.
+    A new password signs every session out, the owner's included, so with
+    2FA on, a session and the password alone must not be enough to set
+    it. The password is checked before the code, so a wrong one spends
+    no code.
     """
+    await require_reauthentication(
+        session,
+        current_user,
+        data.current_password,
+        data.totp_code,
+        auth_time,
+        with_password=True,
+    )
     service = AuthService(session)
 
     try:
