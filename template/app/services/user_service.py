@@ -19,7 +19,7 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
-from app.core.email import _mask_email
+from app.core.email import mask_email
 from app.core.encryption import encrypted_column_names
 from app.core.logging import get_logger
 from app.core.security import TokenRateLimitError
@@ -468,7 +468,7 @@ class UserService:
                 template_name="email_change_notice.html",
                 context={
                     "by_administrator": by_administrator,
-                    "masked_email": _mask_email(str(user.pending_email)),
+                    "masked_email": mask_email(str(user.pending_email)),
                     "project": settings.PRODUCT_NAME,
                 },
             )
