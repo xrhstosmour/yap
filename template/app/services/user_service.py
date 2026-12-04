@@ -19,6 +19,7 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
+from app.core.email import _mask_email
 from app.core.encryption import encrypted_column_names
 from app.core.logging import get_logger
 from app.core.security import TokenRateLimitError
@@ -27,6 +28,7 @@ from app.core.security import is_password_usable
 from app.core.security import purge_user_tokens
 from app.core.security import revoke_apple_token
 from app.core.security import verify_password
+from app.core.settings import settings
 from app.core.storage import delete_object
 from app.models.api_key import APIKey
 from app.models.audit_log import AuditAction
@@ -269,7 +271,7 @@ class UserService:
                 return None
             user = updated_user
             if email_pending:
-                await self._request_email_change(user)
+                await self._request_email_change(user, by_administrator=True)
 
             # Log update. `changes` lands in `AuditLog.changes`, a plain
             # unencrypted JSON column, so PII values (e.g. the new email)
@@ -418,22 +420,62 @@ class UserService:
             raise UserServiceError("Email already in use")
         return existing is None
 
-    async def _request_email_change(self, user: User) -> None:
-        """Mail the pending address the link that completes the change.
+    async def _request_email_change(
+        self, user: User, *, by_administrator: bool = False
+    ) -> None:
+        """Tell the current address of the change, then mail the new one its link.
 
         Called once `user.pending_email` holds the new address. Links mailed
         to the current address stay good, it is still the account's address
         until the new one is proven, see `AuthService.verify_user`. The
         per-user cooldown on verification mail is swallowed, as elsewhere,
         the person can ask again from `POST /auth/send-verification-email`.
+        The notice goes first and never raises, so the owner hears of a
+        request even when its link cannot go out.
 
         Args:
             user: The user, with the new address pending.
+            by_administrator: Whether an administrator asked for the change,
+                which the notice tells the owner.
         """
+        self._send_email_change_notice(user, by_administrator=by_administrator)
         try:
             await AuthService(self.session).send_verification_email(user)
         except TokenRateLimitError:
             logger.info("verification_email_throttled", user_id=str(user.id))
+
+    def _send_email_change_notice(self, user: User, *, by_administrator: bool) -> None:
+        """Tell the account's current address that a change of email waits.
+
+        Moving the address moves where password resets go, so this mail is how
+        the owner hears of a change they did not ask for, while a reset from
+        this address can still cancel it. The new address is masked, since the
+        current mailbox may no longer be the owner's, and the mail holds no
+        name and nothing to click. A failed dispatch is logged and the change
+        still waits for its link.
+
+        Args:
+            user: The user, with the new address pending.
+            by_administrator: Whether an administrator asked for the change.
+        """
+        from app.tasks.email import send_template_email_task
+
+        subject = f"A request to change your email, {settings.PRODUCT_NAME}"
+        try:
+            send_template_email_task.delay(
+                to_email=user.email,
+                subject=subject,
+                template_name="email_change_notice.html",
+                context={
+                    "by_administrator": by_administrator,
+                    "masked_email": _mask_email(str(user.pending_email)),
+                    "project": settings.PRODUCT_NAME,
+                },
+            )
+        except Exception:
+            logger.warning(
+                "email_task_dispatch_failed", user_id=str(user.id), subject=subject
+            )
 
     async def delete(
         self,

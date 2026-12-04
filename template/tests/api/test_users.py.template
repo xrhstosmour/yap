@@ -1,10 +1,12 @@
 """Integration tests for `Users` API endpoints."""
 
+import sys
 import time
 from datetime import UTC
 from datetime import datetime
 from typing import cast
 from unittest.mock import AsyncMock
+from unittest.mock import MagicMock
 from uuid import UUID
 from uuid import uuid7
 
@@ -64,9 +66,14 @@ def client_fixture() -> AsyncClient:
 
 @pytest.fixture(name="verification_mail")
 def verification_mail_fixture(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    """Stand in for the link an email change mails, which needs Redis and Celery."""
+    """Stand in for the mail an email change sends, which needs Redis and Celery.
+
+    The link is returned for assertions, the notice to the current address
+    goes to a stand-in mail queue.
+    """
     mail = AsyncMock()
     monkeypatch.setattr(AuthService, "send_verification_email", mail)
+    monkeypatch.setitem(sys.modules, "app.tasks.email", MagicMock())
     return mail
 
 
