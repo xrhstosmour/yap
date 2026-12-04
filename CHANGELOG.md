@@ -106,6 +106,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Turn `MINIMUM_AGE` off in the tests unless a test sets it, where a value in a local `.env` refused the registration in every test that signs somebody up while CI passed
 - Start Sentry in the `Celery` worker and beat, which reported nothing, so a failed task reports its exception with its stack trace and without its arguments, and keep the generic `task_failed_permanently` line from reporting it a second time
 - Set up the app's logging in the `Celery` worker and beat, whose lines skipped the standard library, printed as console text in production and never reached Sentry
 - Type the `redis` 8 replies and the values `mypy` 2.5 reads as `Any`, which failed the `mypy` step of a new project's CI
