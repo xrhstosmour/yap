@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% set heading = "Confirm your new email" %}
+{% set preheader = "One click to move your " ~ project ~ " account to this address." %}
+{% set action_url = verification_url %}
+{% set action_label = "Confirm email" %}
+{% block content %}
+<p style="margin: 0 0 16px;">Somebody asked to move a {{ project }} account to this address. Confirm it is yours and the account switches over. Until then it keeps its current address.</p>
+{% endblock %}
+{% block note %}
+<p style="margin: 0; font-size: 13px; color: #71717a;">The link works for 24 hours. If you did not ask for this, ignore this email and nothing changes.</p>
+{% endblock %}

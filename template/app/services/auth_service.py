@@ -194,7 +194,9 @@ class AuthService:
 
         Sessions are invalidated through `token_version`, and the reset,
         magic link and verification links mailed earlier are revoked, so
-        none of them outlives the credential it was issued against.
+        none of them outlives the credential it was issued against. An email
+        change still waiting for its link is dropped too, since a reset is
+        how the owner takes back an account somebody else asked to move.
 
         Args:
             user: User whose password is being changed.
@@ -206,6 +208,7 @@ class AuthService:
             {
                 "hashed_password": hashed,
                 "token_version": User.token_version + 1,
+                "pending_email": None,
             },
         )
         await purge_user_tokens(user.id)
@@ -218,6 +221,7 @@ class AuthService:
         subject: str,
         template_name: str,
         url_field_name: str = "url",
+        recipient: str | None = None,
     ) -> None:
         """Queue a single-use token email (verification, reset, magic link).
 
@@ -233,11 +237,15 @@ class AuthService:
             template_name: Email template file name (e.g. "verification.html").
             url_field_name: Template context key for the generated URL
                 (e.g. "verification_url", "reset_url", "login_url").
+            recipient: Address to mail instead of the account's own. An email
+                change mails the address it is moving to, and nothing of the
+                current one goes along.
         """
         from app.tasks.email import send_template_email_task
 
         token = await token_factory
         url = f"{settings.FRONTEND_HOST}{url_path}?token={token}"
+        to_email = recipient or user.email
 
         # NOTE: send_template_email_task.delay() is a Celery sync call.
         # Celery tasks are designed to be dispatched synchronously with .delay()
@@ -245,11 +253,11 @@ class AuthService:
         # the task is serialized and handed off to the broker, not executed inline.
         try:
             send_template_email_task.delay(
-                to_email=user.email,
+                to_email=to_email,
                 subject=subject,
                 template_name=template_name,
                 context={
-                    "name": user.full_name or user.email,
+                    "name": user.full_name or to_email,
                     url_field_name: url,
                     "project": settings.PRODUCT_NAME,
                 },
@@ -653,10 +661,13 @@ class AuthService:
         logger.info("password_changed", user_id=str(user.id))
 
     async def verify_user(self, user_id: UUID, email_hash: str) -> None:
-        """Mark user as verified.
+        """Mark user as verified, or move them to the address they asked for.
 
         The link proves the address it was mailed to, so it only counts
-        while that is still the account's address.
+        while that is still the account's address or the one it is moving
+        to. A pending address becomes the account's only here: until then a
+        sign in that proves it through a provider finds no account to take
+        over. Once moved, links mailed to the old address are revoked.
 
         Args:
             user_id: User to verify.
@@ -664,43 +675,68 @@ class AuthService:
 
         Raises:
             UserNotFoundError: If the user no longer exists.
-            AuthenticationError: If the account's email changed since the
-                token was issued.
+            AuthenticationError: If the token is for neither address, or
+                another account took the pending one in the meantime, which
+                leaves the change waiting.
         """
+        moved = False
         # Bootstrapping identity from a verification token: the tenant
         # isn't known yet, that's what this lookup establishes.
         with system_context():
             user = await self.user_repository.get(user_id)
             if not user:
                 raise UserNotFoundError(f"User {user_id!s} not found.")
-            if email_hash not in crypto.hash_candidates_for_search(user.email):
+            pending = user.pending_email
+            if pending and email_hash in crypto.hash_candidates_for_search(pending):
+                holder = await self.user_repository.get_by_email(pending)
+                if holder and holder.id != user.id:
+                    raise AuthenticationError("Pending email is taken.")
+                await self.user_repository.update(
+                    user_id,
+                    {"email": pending, "pending_email": None, "is_verified": True},
+                )
+                moved = True
+            elif email_hash in crypto.hash_candidates_for_search(user.email):
+                await self.user_repository.set_verified(user_id)
+            else:
                 raise AuthenticationError("Verification token is for another email.")
-            await self.user_repository.set_verified(user_id)
-        logger.info("user_verified", user_id=str(user_id))
+        if moved:
+            await purge_user_tokens(user_id)
+        logger.info("user_verified", user_id=str(user_id), email_changed=moved)
 
     async def send_verification_email(self, user: User) -> None:
         """Queue an email verification message for the given user.
 
         Generates a single-use Redis-backed token, builds the
         verification URL, and dispatches a Celery email task.
-        The token expires after 24 hours.
-
-        NOTE: Sending verification emails is rate-limited by the
-        general user rate limiter. Projects may want to add an
-        additional cooldown window (e.g. 60s) between sends.
+        The token expires after 24 hours. With an email change waiting, the
+        link goes to the new address instead and completes the change.
 
         Args:
             user: User whose email address should be verified.
+
+        Raises:
+            TokenRateLimitError: If a link went out to this user in the last
+                minute, which the API answers with a 429.
         """
         from app.core.security import create_email_verification_token
 
+        if user.pending_email:
+            address = user.pending_email
+            subject = f"Confirm your new email, {settings.PRODUCT_NAME}"
+            template_name = "email_change.html"
+        else:
+            address = user.email
+            subject = f"Verify your email, {settings.PRODUCT_NAME}"
+            template_name = "verification.html"
         await self._send_token_email(
             user=user,
-            token_factory=create_email_verification_token(user.id, user.email),
+            token_factory=create_email_verification_token(user.id, address),
             url_path="/auth/verify-email",
-            subject=f"Verify your email, {settings.PRODUCT_NAME}",
-            template_name="verification.html",
+            subject=subject,
+            template_name=template_name,
             url_field_name="verification_url",
+            recipient=address,
         )
         logger.info("verification_email_queued", user_id=str(user.id))
 
@@ -998,8 +1034,9 @@ class AuthService:
         can claim an address before its owner shows up. When the owner then
         signs in with a provider that has proven the address, the account is
         theirs from that moment: the password is replaced by one nobody can
-        match, every session and mailed link is revoked, and the address is
-        marked verified.
+        match, every session and mailed link is revoked, any email change
+        the stranger left waiting is dropped, and the address is marked
+        verified.
 
         Args:
             user: The unverified account a provider identity is linking to.
@@ -1012,6 +1049,7 @@ class AuthService:
                     "hashed_password": generate_unusable_password_hash(),
                     "token_version": User.token_version + 1,
                     "is_verified": True,
+                    "pending_email": None,
                 },
             )
             await self._clear_account_access(user.id)

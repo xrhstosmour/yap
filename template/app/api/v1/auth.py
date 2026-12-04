@@ -616,17 +616,17 @@ async def send_verification_email(
     """Send an email verification link to the authenticated user.
 
     Generates a single-use token and dispatches a Celery task to
-    deliver the verification email. Returns 400 if already verified.
+    deliver the verification email. With an email change waiting, the
+    link goes to the new address, so a verified account can still ask.
+    Returns 400 if already verified with nothing waiting.
     """
-    if current_user.is_verified:
+    if current_user.is_verified and current_user.pending_email is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email address is already verified.",
         )
 
     service = AuthService(session)
-    # NOTE: Consider adding a per-user cooldown between verification email sends
-    # to prevent email flooding abuse.
     await service.send_verification_email(current_user)
 
 

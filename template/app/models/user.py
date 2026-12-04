@@ -123,6 +123,16 @@ class User(BaseModel, table=True):
         max_length=64,
     )
 
+    # The address an email change is moving to, kept apart from `email`
+    # until its link is opened, so an address nobody has proven never finds
+    # the account. Nothing looks it up, so it has no hash.
+    pending_email: EmailStr | None = Field(
+        default=None,
+        nullable=True,
+        max_length=255,
+        sa_type=EncryptedString(512),  # type: ignore[call-overload]
+    )
+
     full_name: str | None = Field(
         default=None,
         max_length=255,

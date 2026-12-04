@@ -31,9 +31,11 @@ background tasks, and comprehensive security features.
 - A provider identity (Google, Apple) that links to an email-matched account which
   is not verified first takes the account over: unusable password, `token_version`
   bumped, mailed links revoked, passkeys, 2FA and API keys removed, email marked
-  verified. An email change marks the account unverified and mails the new address. A
-  verification link is bound to the address it was mailed to. One live reset, magic
-  link and verification token per user, all revoked on a password or email change.
+  verified. An email change waits in `pending_email`, so the account keeps its address
+  until the link mailed to the new one is opened, and a password change or reset drops
+  it. A verification link is bound to the address it was mailed to. One live reset,
+  magic link and verification token per user, all revoked on a password change or once
+  an email change completes.
 
 ### Multi-tenancy
 - `tenant_id` on all models via `BaseModel`.

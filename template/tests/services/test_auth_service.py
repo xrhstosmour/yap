@@ -29,6 +29,7 @@ from app.models.user import UserRole
 from app.repositories.consent_record_repository import ConsentRecordRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import RegisterRequest
+from app.schemas.user import UserUpdateMe
 from app.services.auth_service import AuthenticationError
 from app.services.auth_service import AuthService
 from app.services.auth_service import EmailAlreadyExistsError
@@ -39,6 +40,7 @@ from app.services.auth_service import OAuthProviderUnavailableError
 from app.services.auth_service import UserInactiveError
 from app.services.auth_service import UsernameAlreadyExistsError
 from app.services.auth_service import UserNotFoundError
+from app.services.user_service import UserService
 
 
 def _auth_service(session: AsyncSession) -> AuthService:
@@ -590,6 +592,86 @@ class TestAuthService:
         assert reloaded.is_verified is False
 
     @pytest.mark.asyncio
+    async def test_verify_user_moves_the_account_to_the_waiting_address(
+        self, session: AsyncSession
+    ) -> None:
+        """The new address's own link completes the change and revokes older links."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="before@example.com", password="password123")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "after@example.com"}
+            )
+
+        with patch("app.services.auth_service.purge_user_tokens", AsyncMock()) as purge:
+            await auth_service.verify_user(
+                user.id, crypto.hash_for_search("after@example.com")
+            )
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.email == "after@example.com"
+        assert reloaded.pending_email is None
+        assert reloaded.is_verified is True
+        purge.assert_awaited_once_with(user.id)
+
+    @pytest.mark.asyncio
+    async def test_verify_user_with_the_current_address_link_leaves_the_change_waiting(
+        self, session: AsyncSession
+    ) -> None:
+        """Only the new address's own link moves the account there."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="current2@example.com", password="password123")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "next2@example.com"}
+            )
+
+        await auth_service.verify_user(
+            user.id, crypto.hash_for_search("current2@example.com")
+        )
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.email == "current2@example.com"
+        assert reloaded.pending_email == "next2@example.com"
+        assert reloaded.is_verified is True
+
+    @pytest.mark.asyncio
+    async def test_verify_user_leaves_the_change_waiting_when_the_address_was_taken(
+        self, session: AsyncSession
+    ) -> None:
+        """Another account registered the address first, so nothing moves."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="staying@example.com", password="password123")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "claimed@example.com"}
+            )
+        await auth_service.register(
+            RegisterRequest(email="claimed@example.com", password="password123")
+        )
+
+        with pytest.raises(AuthenticationError, match="taken"):
+            await auth_service.verify_user(
+                user.id, crypto.hash_for_search("claimed@example.com")
+            )
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.email == "staying@example.com"
+        assert reloaded.pending_email == "claimed@example.com"
+
+    @pytest.mark.asyncio
     async def test_refresh_tokens_blacklists_old_refresh_token(
         self, session: AsyncSession
     ) -> None:
@@ -840,6 +922,31 @@ class TestResetPassword:
         )
         assert authenticated is not None
         assert authenticated.id == user.id
+
+    @pytest.mark.asyncio
+    async def test_reset_cancels_a_waiting_email_change(
+        self, session: AsyncSession
+    ) -> None:
+        """A reset is how the owner takes back an account somebody asked to move."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="taken-back@example.com", password="oldpassword1")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"pending_email": "thief@example.com"}
+            )
+
+        with patch(
+            "app.core.security.verify_password_reset_token",
+            AsyncMock(return_value=user.id),
+        ):
+            await auth_service.reset_password("valid-token", "newpassword2")
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(user.id)
+        assert reloaded is not None
+        assert reloaded.pending_email is None
 
     @pytest.mark.asyncio
     async def test_weak_password_does_not_consume_the_token(
@@ -1321,6 +1428,38 @@ class TestGoogleLogin:
         assert reloaded.totp_confirmed_at is None
 
     @pytest.mark.asyncio
+    async def test_google_login_drops_an_email_change_the_squatter_left(
+        self, session: AsyncSession
+    ) -> None:
+        """Otherwise the owner's next verification link would go to the squatter."""
+        auth_service = _auth_service(session)
+        squatter = await auth_service.register(
+            RegisterRequest(email="victim3@example.com", password="attackerpass1")
+        )
+        with system_context():
+            await auth_service.user_repository.update(
+                squatter.id, {"pending_email": "squatter@example.com"}
+            )
+        mock_async_client = self._setup_httpx_mock(
+            self._make_token_response(),
+            self._make_userinfo_response(user_id="g-558", email="victim3@example.com"),
+        )
+
+        with (
+            patch(
+                "app.core.security.verify_google_oauth_state",
+                AsyncMock(return_value="http://cb"),
+            ),
+            patch("httpx.AsyncClient", mock_async_client),
+        ):
+            await auth_service.google_login("code", "state", "http://cb")
+
+        with system_context():
+            reloaded = await auth_service.user_repository.get(squatter.id)
+        assert reloaded is not None
+        assert reloaded.pending_email is None
+
+    @pytest.mark.asyncio
     async def test_google_login_of_a_clean_unverified_account_still_signs_in(
         self, session: AsyncSession
     ) -> None:
@@ -1344,6 +1483,62 @@ class TestGoogleLogin:
             tokens = await auth_service.google_login("code", "state", "http://cb")
 
         assert tokens.access_token and tokens.refresh_token
+
+    @pytest.mark.asyncio
+    async def test_google_login_for_a_waiting_address_cannot_take_the_account(
+        self, session: AsyncSession
+    ) -> None:
+        """An address nobody has proven never finds the account it is moving to.
+
+        A change used to apply at once and leave the account unverified, so a
+        Google sign in for a mistyped address took the account, 2FA and all.
+        """
+        auth_service = _auth_service(session)
+        owner = await auth_service.register(
+            RegisterRequest(email="owner3@example.com", password="password123")
+        )
+        await _plant_extra_credentials(session, owner)
+        with system_context():
+            await auth_service.user_repository.set_verified(owner.id)
+            with patch(
+                "app.services.user_service.AuthService.send_verification_email",
+                AsyncMock(),
+            ):
+                await UserService(session).update_profile(
+                    owner,
+                    UserUpdateMe(
+                        email="mistyped@example.com", current_password="password123"
+                    ),
+                )
+        mock_async_client = self._setup_httpx_mock(
+            self._make_token_response(),
+            self._make_userinfo_response(user_id="g-559", email="mistyped@example.com"),
+        )
+
+        with (
+            patch(
+                "app.core.security.verify_google_oauth_state",
+                AsyncMock(return_value="http://cb"),
+            ),
+            patch("httpx.AsyncClient", mock_async_client),
+        ):
+            await auth_service.google_login("code", "state", "http://cb")
+
+        newcomer = await auth_service.user_repository.get_by_email(
+            "mistyped@example.com"
+        )
+        assert newcomer is not None
+        assert newcomer.id != owner.id
+        with system_context():
+            reloaded = await auth_service.user_repository.get(owner.id)
+        assert reloaded is not None
+        assert reloaded.email == "owner3@example.com"
+        assert reloaded.is_2fa_enabled is True
+        assert await _remaining_extra_credentials(session, owner.id) == {
+            "passkeys": 1,
+            "api_keys": 1,
+            "recovery_codes": 1,
+        }
 
     @pytest.mark.asyncio
     async def test_clearing_access_can_keep_the_second_factor(
@@ -1950,6 +2145,35 @@ class TestEmailTokens:
         assert call_kwargs["url_path"] == "/auth/verify-email"
         assert call_kwargs["template_name"] == "verification.html"
         assert call_kwargs["url_field_name"] == "verification_url"
+
+    @pytest.mark.asyncio
+    async def test_send_verification_email_with_a_change_waiting(
+        self, session: AsyncSession
+    ) -> None:
+        """The link goes to the new address, bound to it, and completes the change."""
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="staying2@example.com", password="password123")
+        )
+        with system_context():
+            moving = await auth_service.user_repository.update(
+                user.id, {"pending_email": "moving@example.com"}
+            )
+        assert moving is not None
+
+        with (
+            patch(
+                "app.core.security.create_email_verification_token",
+                AsyncMock(return_value="verify-test-token"),
+            ) as create,
+            patch.object(auth_service, "_send_token_email", AsyncMock()) as mock_send,
+        ):
+            await auth_service.send_verification_email(moving)
+
+        create.assert_called_once_with(user.id, "moving@example.com")
+        call_kwargs = mock_send.call_args.kwargs
+        assert call_kwargs["recipient"] == "moving@example.com"
+        assert call_kwargs["template_name"] == "email_change.html"
 
     @pytest.mark.asyncio
     async def test_send_password_reset_email_user_exists(

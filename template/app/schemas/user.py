@@ -124,6 +124,13 @@ class UserResponse(UserBase):
         max_length=16,
         description="Phone number in E.164 format",
     )
+    # Read-only, changed through `email`. A settings screen shows it until
+    # the link mailed to it is opened, and like `phone` it must never reach
+    # the profile responses other people can read.
+    pending_email: EmailStr | None = Field(
+        default=None,
+        description="Address an email change is waiting to move to",
+    )
     created_at: datetime = Field(description="Creation timestamp")
     updated_at: datetime = Field(description="Last update timestamp")
 
