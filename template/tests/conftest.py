@@ -234,6 +234,18 @@ def disable_token_blacklist_fixture(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.services.user_service.purge_user_tokens", _noop_blacklist)
 
 
+@pytest.fixture(name="no_minimum_age", autouse=True)
+def no_minimum_age_fixture(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn `MINIMUM_AGE` off whatever a local `.env` sets.
+
+    Once it is set, registration refuses an account without the age
+    confirmation, which failed every test that signs somebody up on a
+    machine whose `.env` sets it while CI, which leaves it unset, passed.
+    Tests of the age limit set it themselves.
+    """
+    monkeypatch.setattr(settings, "MINIMUM_AGE", 0)
+
+
 @pytest.fixture(name="override_get_redis", autouse=True)
 def override_get_redis_fixture() -> None:
     """Override FastAPI Redis dependency so route handlers do not need a real Redis."""
