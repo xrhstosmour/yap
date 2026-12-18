@@ -389,7 +389,7 @@ class TestAPIKeyRepository:
         Args:
             session: Async database session fixture.
             key_id: Unique key ID.
-            expires_at: When the key expires, naive UTC like the column.
+            expires_at: When the key expires, in UTC.
             is_active: Whether the key is active.
 
         Returns:
@@ -416,8 +416,8 @@ class TestAPIKeyRepository:
     async def test_a_key_read_back_answers_whether_it_expired(
         self, session: AsyncSession
     ) -> None:
-        """The naive stored time used to raise against an aware now."""
-        now = datetime.now(UTC).replace(tzinfo=None)
+        """The stored expiry is compared with the current time in UTC."""
+        now = datetime.now(UTC)
         await self._add_key(session, "pk_past", expires_at=now - timedelta(days=1))
         await self._add_key(session, "pk_future", expires_at=now + timedelta(days=1))
         session.expire_all()
@@ -438,7 +438,7 @@ class TestAPIKeyRepository:
         self, session: AsyncSession
     ) -> None:
         """Only active keys past their expiry are switched off."""
-        now = datetime.now(UTC).replace(tzinfo=None)
+        now = datetime.now(UTC)
         await self._add_key(session, "pk_expired", expires_at=now - timedelta(days=1))
         await self._add_key(session, "pk_current", expires_at=now + timedelta(days=1))
         await self._add_key(session, "pk_forever")

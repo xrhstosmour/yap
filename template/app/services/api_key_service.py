@@ -40,7 +40,7 @@ def _is_stale(last_used_at: datetime | None) -> bool:
     """Whether `last_used_at` is old enough to be written again.
 
     Args:
-        last_used_at: The stored time, naive UTC from the database.
+        last_used_at: The stored time, in UTC.
 
     Returns:
         True when never set or older than `LAST_USED_INTERVAL`.

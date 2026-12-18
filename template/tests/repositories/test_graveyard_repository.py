@@ -117,11 +117,7 @@ class TestGraveyardRepository:
         assert entry.tenant_id == tenant.id
         assert entry.record_deleted_at is not None
 
-        # SQLite stores datetimes as naive UTC.  Make the stored value
-        # aware for comparison so the subtraction does not fail with a
-        # naive-vs-aware TypeError.
-        stored_aware = entry.record_deleted_at.replace(tzinfo=UTC)
-        age = datetime.now(UTC) - stored_aware
+        age = datetime.now(UTC) - entry.record_deleted_at
         assert age.total_seconds() < 60
 
     @pytest.mark.anyio
@@ -483,24 +479,13 @@ class TestGraveyardRepository:
             entries.append(entry)
 
         # Age the first 2 entries to be older than 90 days.
-        # Use a naive datetime, SQLite discards timezone info, and the
-        # ORM bulk-delete post-synchronize step would fail comparing
-        # naive stored values against an aware purge cutoff.
-        old_date = (datetime.now(UTC) - timedelta(days=120)).replace(tzinfo=None)
+        old_date = datetime.now(UTC) - timedelta(days=120)
         await session.execute(
             update(Graveyard)
             .where(Graveyard.id.in_([entries[0].id, entries[1].id]))
             .values(record_deleted_at=old_date)
         )
         await session.commit()
-
-        # After bury+refresh the in-memory objects hold naive
-        # datetimes (SQLite discards tzinfo).  The bulk-delete
-        # post-synchronize evaluator would choke comparing those
-        # against the aware cutoff inside purge().  Expunge them
-        # so the evaluator has nothing to walk.
-        for entry in entries:
-            session.expunge(entry)
 
         count = await repo.purge(retention_days=90)
         assert count == 2
