@@ -127,7 +127,6 @@ def test_fastapi_dev_starts() -> None:
             "-m",
             "fastapi",
             "dev",
-            "app/main.py",
             "--host",
             "0.0.0.0",
             "--port",
