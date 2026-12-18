@@ -36,6 +36,7 @@ template/               # Scaffolded application (Jinja2 suffix: .template)
    by Copier. Use `{{ project_slug }}` and other copier variables where needed.
 2. Test locally: `copier copy --trust . /tmp/test-project`
 3. After rendering, verify with `cd /tmp/test-project && uv sync --extra dev && uv run pytest`.
+4. Before bumping `FastAPI`, `SQLModel` or `Typer` in `template/uv.lock`, install their skills in the render as the Conventions of `template/AGENTS.md` say, and follow their upgrade guides.
 
 ## Merge workflow
 

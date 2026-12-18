@@ -296,6 +296,7 @@ uv run celery -A app.celery_app beat --loglevel=info
 - Full descriptive variable names, no abbreviations (`reference` not `ref`).
 - Google-style docstrings: `Args:`, `Returns:`, `Raises:`, `Example:`.
 - `from __future__ import annotations` at the top of every module.
+- Before changing or upgrading code that uses `FastAPI`, `SQLModel` or `Typer`, run `uvx library-skills@0.0.22 --yes --all --claude` after `uv sync`. It links the skills these libraries ship into `.agents/skills` and `.claude/skills`, and their upgrade guides win over what an agent remembers.
 - `ruff` for linting (single-line imports, double quotes, LF).
 - `mypy-ci.toml` for CI type checking.
 - Pre-commit hooks enforce formatting, type checking, and private key and AWS credential detection.
