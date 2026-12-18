@@ -67,6 +67,8 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Install `fastapi[standard-no-fastapi-cloud-cli]`, leaving out `fastapi-cloud-cli` and the three packages only it pulled in, since nothing in the template deploys to `FastAPI Cloud`
+- Remove `app/backend_pre_start.py` and the direct `tenacity` dependency, nothing ran the script
 - Update `FastAPI` to 0.168.3, `SQLModel` to 0.0.51 and `Typer` to 0.29.4, and store every timestamp column as `timestamptz` through migration `20261218153507973`, since `SQLModel` now refuses a naive `datetime` on write, so API responses carry a UTC offset on every stored time and a project's own naive `timestamp` columns need the same migration
 - Remove `ORJSONResponse` and the `orjson` dependency, deprecated in `FastAPI`, which now serializes declared response types through `Pydantic`
 - Name the app in `[tool.fastapi]` of `pyproject.toml`, so `fastapi dev` and `fastapi run` take no file argument
