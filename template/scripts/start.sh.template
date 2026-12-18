@@ -113,4 +113,4 @@ uv run --env-file .env python app/initial_data.py
 echo "Starting the API on http://localhost:$PORT"
 echo "  Swagger  http://localhost:$PORT/try"
 echo "  ReDoc    http://localhost:$PORT/documentation"
-exec uv run fastapi dev app/main.py --host 0.0.0.0 --port "$PORT"
+exec uv run fastapi dev --host 0.0.0.0 --port "$PORT"
