@@ -21,6 +21,14 @@ dist/
 venv/
 ENV/
 
+# Library skills, links into `.venv/` that `uvx library-skills` recreates.
+.agents/skills/fastapi
+.agents/skills/sqlmodel
+.agents/skills/typer
+.claude/skills/fastapi
+.claude/skills/sqlmodel
+.claude/skills/typer
+
 # Python
 *.pyc
 .pytest_cache/
