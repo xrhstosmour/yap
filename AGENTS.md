@@ -60,6 +60,10 @@ template/               # Scaffolded application (Jinja2 suffix: .template)
 
 All three jobs run on `ubuntu-latest`. Lint must pass before test and security run.
 
+## Relock workflow (`.github/workflows/relock.yml`)
+
+Every Monday at 06:00 UTC, or by hand from `main`, it renders the template with RedBeat on, runs `uv lock --upgrade` against `template/uv.lock` and, when the lock changed, force-pushes it to `fix/relock-dependencies`, unless that branch's open pull request holds commits beyond the relock, opens or updates that branch's pull request, and starts `CI` there with `workflow_dispatch`, since a pull request opened with `GITHUB_TOKEN` starts no `pull_request` run. It needs "Allow GitHub Actions to create and approve pull requests" on in the repository's Actions settings.
+
 ## Conventions
 
 - Python 3.14, `uv` package manager.
