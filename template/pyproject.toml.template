@@ -10,9 +10,6 @@ authors = [
 
 dependencies = [
     "fastapi[standard]>=0.168.3",
-    # The JSON encoder every response uses. Not in the `standard`
-    # extra, so it is named here rather than assumed present.
-    "orjson>=3.10.0",
     "sqlmodel>=0.0.51",
     "greenlet>=3.1.1",
     "pydantic-settings>=2.6.0",
