@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import RedirectResponse
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
+from sentry_sdk.types import DataCollectionUserOptions
 from sentry_sdk.types import Event
 from sentry_sdk.types import Hint
 from starlette.middleware.gzip import GZipMiddleware
@@ -61,9 +62,9 @@ def custom_generate_unique_id(route: APIRoute) -> str:
     return f"{tag}-{route.name}"
 
 
-# Keys whose values are redacted from Sentry events, in addition to the
-# `send_default_pii=False` SDK setting, as defense in depth against PII/secret
-# leakage via exception stack frame locals, request data, and extra context.
+# Keys whose values are redacted from Sentry events, in addition to
+# `SENTRY_DATA_COLLECTION`, as defense in depth against PII/secret leakage via
+# exception stack frame locals, request data, and extra context.
 SENTRY_SENSITIVE_KEYS = (
     "password",
     "token",
@@ -73,7 +74,43 @@ SENTRY_SENSITIVE_KEYS = (
     "phone",
     "totp",
     "recovery_code",
+    # Client IP keys. `sentry-sdk` 2 scrubbed `ip_address`, `remote_addr` and
+    # the forwarded IP headers by default, 3 scrubs none of them.
+    "ip_address",
+    "remote_addr",
+    "client_ip",
+    "forwarded_for",
+    "real_ip",
 )
+
+# `sentry-sdk` 3 dropped `send_default_pii` and by default collects user IPs,
+# cookies, request and response bodies, query strings, database and Redis
+# values, task arguments and AI prompts. This keeps them out of the request
+# data and traces, as `send_default_pii=False` did in `sentry-sdk` 2, and also
+# drops the request bodies and query strings that 2 still sent. Request headers
+# also land on trace spans, which `before_send` never sees, so the client IP
+# headers a proxy adds are redacted here.
+SENTRY_DATA_COLLECTION: DataCollectionUserOptions = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {
+        "request": {
+            "mode": "denylist",
+            "terms": ["forwarded", "real-ip", "client-ip", "connecting-ip"],
+        }
+    },
+    "http_bodies": [],
+    "url_query_params": {"mode": "off"},
+    "graphql": {"variables": False},
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": {
+        "mode": "denylist",
+        "terms": list(SENTRY_SENSITIVE_KEYS),
+    },
+}
 
 
 def _scrub_sensitive_data(data: Any) -> Any:  # noqa: ANN401
@@ -104,15 +141,26 @@ def _before_send(event: Event, hint: Hint) -> Event | None:
     return scrubbed
 
 
+def _sentry_options(dsn: str) -> dict[str, Any]:
+    """Build the `sentry_sdk.init` options for a DSN.
+
+    Args:
+        dsn: The Sentry or GlitchTip DSN events are sent to.
+
+    Returns:
+        The keyword arguments for `sentry_sdk.init`.
+    """
+    return {
+        "dsn": dsn,
+        "release": settings.RELEASE,
+        "traces_sample_rate": 1.0,
+        "data_collection": SENTRY_DATA_COLLECTION,
+        "before_send": _before_send,
+    }
+
+
 if settings.SENTRY_DSN and settings.ENVIRONMENT != "local":
-    sentry_sdk.init(
-        dsn=str(settings.SENTRY_DSN),
-        release=settings.RELEASE,
-        enable_tracing=True,
-        # Do not attach request cookies/headers/IP or user data by default.
-        send_default_pii=False,
-        before_send=_before_send,
-    )
+    sentry_sdk.init(**_sentry_options(str(settings.SENTRY_DSN)))
 
 
 @asynccontextmanager
