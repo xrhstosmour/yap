@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
-from typing import Any
+from collections.abc import Callable
 
 import pytest
 import sentry_sdk
@@ -16,9 +15,6 @@ from httpx import AsyncClient
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
-from sentry_sdk.transport import Transport
-
-from app.core.sentry import _sentry_options
 
 REQUEST_SOURCE = "nightly-export"
 CLIENT_ADDRESS = "203.0.113.9"
@@ -32,31 +28,10 @@ BODY_EMAIL = "body-person@example.com"
 BODY_NOTE = "body-note-value"
 
 
-class _RecordingTransport(Transport):
-    """Keeps every envelope in memory instead of sending it."""
-
-    def __init__(self, options: dict[str, Any] | None = None) -> None:
-        super().__init__(options)
-        self.envelopes: list[Envelope] = []
-
-    def capture_envelope(self, envelope: Envelope) -> None:
-        self.envelopes.append(envelope)
-
-
 @pytest.fixture
-def sentry_transport() -> Iterator[_RecordingTransport]:
-    """Start Sentry with the app's options, recording what it would send."""
-    transport = _RecordingTransport()
-    options = _sentry_options("https://public@sentry.example.com/1")
-    options["integrations"] += [StarletteIntegration(), FastApiIntegration()]
-    sentry_sdk.init(
-        **options,
-        transport=transport,
-        default_integrations=False,
-        auto_enabling_integrations=False,
-    )
-    yield transport
-    sentry_sdk.get_global_scope().set_client(None)
+def sentry_envelopes(start_sentry: Callable[..., list[Envelope]]) -> list[Envelope]:
+    """Start Sentry as the API does, recording what it would send."""
+    return start_sentry(StarletteIntegration(), FastApiIntegration())
 
 
 def _failing_app() -> FastAPI:
@@ -81,7 +56,7 @@ def _failing_app() -> FastAPI:
 
 
 async def test_failed_request_reaches_sentry_without_client_data(
-    sentry_transport: _RecordingTransport,
+    sentry_envelopes: list[Envelope],
 ) -> None:
     """A failing request reaches Sentry with its errors and trace.
 
@@ -112,7 +87,7 @@ async def test_failed_request_reaches_sentry_without_client_data(
 
     items = [
         (item.type, json.loads(item.get_bytes()))
-        for envelope in sentry_transport.envelopes
+        for envelope in sentry_envelopes
         for item in envelope.items
     ]
     events = [payload for kind, payload in items if kind == "event"]
