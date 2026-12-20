@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.main import SENTRY_SENSITIVE_KEYS
-from app.main import _scrub_sensitive_data
+from app.core.sentry import SENTRY_SENSITIVE_KEYS
+from app.core.sentry import _scrub_sensitive_data
 
 
 class TestSentryScrub:

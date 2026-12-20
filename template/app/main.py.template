@@ -6,12 +6,9 @@ with all middleware, routers, and lifespan events.
 
 from __future__ import annotations
 
-import json
-import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
 
 import sentry_sdk
 from fastapi import FastAPI
@@ -21,12 +18,6 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import RedirectResponse
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
-from sentry_sdk.integrations.logging import LoggingIntegration
-from sentry_sdk.types import Breadcrumb
-from sentry_sdk.types import BreadcrumbHint
-from sentry_sdk.types import DataCollectionUserOptions
-from sentry_sdk.types import Event
-from sentry_sdk.types import Hint
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.admin.network import AdminNetworkMiddleware
@@ -53,6 +44,7 @@ from app.core.logging import get_logger
 from app.core.logging import setup_logging
 from app.core.security import TokenRateLimitError
 from app.core.security_middleware import SecurityHeadersMiddleware
+from app.core.sentry import init_sentry
 from app.core.settings import settings
 from app.database import async_engine
 from app.database import close_db
@@ -67,147 +59,7 @@ def custom_generate_unique_id(route: APIRoute) -> str:
     return f"{tag}-{route.name}"
 
 
-# Keys whose values are redacted from Sentry events, in addition to
-# `SENTRY_DATA_COLLECTION`, as defense in depth against PII/secret leakage via
-# request data, extra context and log lines.
-SENTRY_SENSITIVE_KEYS = (
-    "password",
-    "token",
-    "secret",
-    "authorization",
-    "email",
-    "phone",
-    "totp",
-    "recovery_code",
-    # Client IP keys. `sentry-sdk` 2 scrubbed `ip_address`, `remote_addr` and
-    # the forwarded IP headers by default, 3 scrubs none of them.
-    "ip_address",
-    "remote_addr",
-    "client_ip",
-    "forwarded_for",
-    "real_ip",
-)
-
-# `sentry-sdk` 3 dropped `send_default_pii` and by default collects user IPs,
-# cookies, request and response bodies, query strings, database and Redis
-# values, task arguments and AI prompts. This keeps them out of the request
-# data and traces, as `send_default_pii=False` did in `sentry-sdk` 2, and also
-# drops the request bodies and query strings that 2 still sent. Request headers
-# also land on trace spans, which `before_send` never sees, so the client IP
-# headers a proxy adds are redacted here. Stack frame locals are off, since a
-# failed route's `scope` and `request` locals hold the raw headers, cookies and
-# query string, which no key filter matches.
-SENTRY_DATA_COLLECTION: DataCollectionUserOptions = {
-    "user_info": False,
-    "cookies": {"mode": "off"},
-    "http_headers": {
-        "request": {
-            "mode": "denylist",
-            "terms": ["forwarded", "real-ip", "client-ip", "connecting-ip"],
-        }
-    },
-    "http_bodies": [],
-    "url_query_params": {"mode": "off"},
-    "graphql": {"variables": False},
-    "gen_ai": {"inputs": False, "outputs": False},
-    "mcp": {"inputs": False, "outputs": False},
-    "database_query_data": False,
-    "queues": False,
-    "stack_frame_variables": False,
-}
-
-
-def _scrub_sensitive_data(data: Any) -> Any:  # noqa: ANN401
-    """Recursively redact known-sensitive keys from Sentry event data.
-
-    Args:
-        data: A Sentry event, or any nested value within one.
-
-    Returns:
-        The same structure with values under sensitive keys replaced.
-    """
-    if isinstance(data, dict):
-        return {
-            key: "[Filtered]"
-            if isinstance(key, str)
-            and any(sensitive in key.lower() for sensitive in SENTRY_SENSITIVE_KEYS)
-            else _scrub_sensitive_data(value)
-            for key, value in data.items()
-        }
-    if isinstance(data, list):
-        return [_scrub_sensitive_data(item) for item in data]
-    return data
-
-
-def _scrub_log_line(line: Any) -> Any:  # noqa: ANN401
-    """Redact known-sensitive keys from a log line.
-
-    In staging and production `structlog` renders each line to one JSON
-    string, which the key scrub sees as a plain string and cannot scrub.
-
-    Args:
-        line: A log line, or any other value, which is returned unchanged.
-
-    Returns:
-        The line with values under sensitive keys replaced.
-    """
-    if not isinstance(line, str):
-        return line
-    try:
-        fields = json.loads(line)
-    except ValueError:
-        return line
-    if not isinstance(fields, dict):
-        return line
-    return json.dumps(_scrub_sensitive_data(fields))
-
-
-def _before_send(event: Event, hint: Hint) -> Event | None:
-    """Scrub known-sensitive keys from a Sentry event before it is sent."""
-    scrubbed: Event = _scrub_sensitive_data(event)
-    log_entry = scrubbed.get("logentry")
-    if log_entry:
-        scrubbed["logentry"] = {
-            field: _scrub_log_line(value) for field, value in log_entry.items()
-        }
-    return scrubbed
-
-
-def _before_breadcrumb(crumb: Breadcrumb, hint: BreadcrumbHint) -> Breadcrumb | None:
-    """Scrub known-sensitive keys from a log line a breadcrumb carries."""
-    if crumb.get("type") == "log" and "message" in crumb:
-        crumb["message"] = _scrub_log_line(crumb["message"])
-    return crumb
-
-
-def _sentry_options(dsn: str) -> dict[str, Any]:
-    """Build the `sentry_sdk.init` options for a DSN.
-
-    Args:
-        dsn: The Sentry or GlitchTip DSN events are sent to.
-
-    Returns:
-        The keyword arguments for `sentry_sdk.init`.
-    """
-    return {
-        "dsn": dsn,
-        "release": settings.RELEASE,
-        "traces_sample_rate": 1.0,
-        "data_collection": SENTRY_DATA_COLLECTION,
-        "before_send": _before_send,
-        "before_breadcrumb": _before_breadcrumb,
-        # `sentry-sdk` 3 sends every log line at INFO and above as a Sentry
-        # log and no longer turns an ERROR line into an event, the reverse of
-        # 2. App logs already go to stdout, and a line like
-        # `auth_rate_limit_exceeded` carries the client IP, while an error that
-        # is logged and handled, like `google_token_refused`, should still
-        # open an issue.
-        "integrations": [LoggingIntegration(level=None, event_level=logging.ERROR)],
-    }
-
-
-if settings.SENTRY_DSN and settings.ENVIRONMENT != "local":
-    sentry_sdk.init(**_sentry_options(str(settings.SENTRY_DSN)))
+init_sentry()
 
 
 @asynccontextmanager

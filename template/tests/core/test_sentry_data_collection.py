@@ -18,7 +18,7 @@ from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 from sentry_sdk.transport import Transport
 
-from app.main import _sentry_options
+from app.core.sentry import _sentry_options
 
 REQUEST_SOURCE = "nightly-export"
 CLIENT_ADDRESS = "203.0.113.9"
