@@ -22,7 +22,6 @@ module = [
     "webauthn.*",
     "opentelemetry.*",
     "structlog.*",
-    "tenacity.*",
     "email_validator.*",
     "jinja2.*",
     "aiosqlite.*",
