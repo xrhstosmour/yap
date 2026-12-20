@@ -5,7 +5,6 @@ name: Relock
 permissions:
   contents: write
   pull-requests: write
-  actions: write
 
 on:
   schedule:
@@ -92,6 +91,3 @@ jobs:
           else
             gh pr edit "$number" --body-file "$RUNNER_TEMP/body.md"
           fi
-          # A pull request opened with `GITHUB_TOKEN` starts no
-          # `pull_request` run, so `CI` is started on the branch by hand.
-          gh workflow run ci.yml --ref "$BRANCH"

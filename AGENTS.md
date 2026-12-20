@@ -62,7 +62,7 @@ All three jobs run on `ubuntu-latest`. Lint must pass before test and security r
 
 ## Relock workflow (`.github/workflows/relock.yml`)
 
-Every Monday at 06:00 UTC, or by hand from `main`, it renders the template with RedBeat on, runs `uv lock --upgrade` against `template/uv.lock` and, when the lock changed, force-pushes it to `fix/relock-dependencies`, unless that branch's open pull request holds commits beyond the relock, opens or updates that branch's pull request, and starts `CI` there with `workflow_dispatch`, since a pull request opened with `GITHUB_TOKEN` starts no `pull_request` run. It needs "Allow GitHub Actions to create and approve pull requests" on in the repository's Actions settings.
+Every Monday at 06:00 UTC, or by hand from `main`, it renders the template with RedBeat on, runs `uv lock --upgrade` against `template/uv.lock` and, when the lock changed, force-pushes it to `fix/relock-dependencies`, unless that branch's open pull request holds commits beyond the relock, and opens or updates that branch's pull request. GitHub can hold that pull request's `CI` run for approval, find it with `gh run list --branch fix/relock-dependencies --event pull_request` and approve it on its run page or with `gh api -X POST 'repos/{owner}/{repo}/actions/runs/<id>/approve'`. Only that run counts toward the required checks, a `workflow_dispatch` run of `CI` on the branch does not. It needs "Allow GitHub Actions to create and approve pull requests" on in the repository's Actions settings.
 
 ## Conventions
 
