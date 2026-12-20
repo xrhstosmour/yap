@@ -2177,7 +2177,7 @@ requires-dist = [
     { name = "qrcode", extras = ["pil"], specifier = ">=8.0" },
     { name = "redis", specifier = ">=5.2.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
-    { name = "sentry-sdk", specifier = ">=2.0.0" },
+    { name = "sentry-sdk", specifier = ">=2.0.0,<3" },
     { name = "sqlmodel", specifier = ">=0.0.51" },
     { name = "structlog", specifier = ">=25.0.0" },
     { name = "webauthn", specifier = ">=2.8.0" },
