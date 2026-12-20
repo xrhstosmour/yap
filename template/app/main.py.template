@@ -64,7 +64,7 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 # Keys whose values are redacted from Sentry events, in addition to
 # `SENTRY_DATA_COLLECTION`, as defense in depth against PII/secret leakage via
-# exception stack frame locals, request data, and extra context.
+# request data and extra context.
 SENTRY_SENSITIVE_KEYS = (
     "password",
     "token",
@@ -89,7 +89,9 @@ SENTRY_SENSITIVE_KEYS = (
 # data and traces, as `send_default_pii=False` did in `sentry-sdk` 2, and also
 # drops the request bodies and query strings that 2 still sent. Request headers
 # also land on trace spans, which `before_send` never sees, so the client IP
-# headers a proxy adds are redacted here.
+# headers a proxy adds are redacted here. Stack frame locals are off, since a
+# failed route's `scope` and `request` locals hold the raw headers, cookies and
+# query string, which no key filter matches.
 SENTRY_DATA_COLLECTION: DataCollectionUserOptions = {
     "user_info": False,
     "cookies": {"mode": "off"},
@@ -106,10 +108,7 @@ SENTRY_DATA_COLLECTION: DataCollectionUserOptions = {
     "mcp": {"inputs": False, "outputs": False},
     "database_query_data": False,
     "queues": False,
-    "stack_frame_variables": {
-        "mode": "denylist",
-        "terms": list(SENTRY_SENSITIVE_KEYS),
-    },
+    "stack_frame_variables": False,
 }
 
 

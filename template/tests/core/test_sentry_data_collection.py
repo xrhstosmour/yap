@@ -105,12 +105,7 @@ async def test_failed_request_reaches_sentry_without_client_data(
     (event,) = [payload for kind, payload in items if kind == "event"]
     spans = [payload for kind, payload in items if kind == "span"]
     frames = event["exception"]["values"][0]["stacktrace"]["frames"]
-    (route_frame,) = [frame for frame in frames if frame["function"] == "export_orders"]
-    route_client_ip = route_frame.get("vars", {}).get("client_ip")
-    # Frame locals hold the raw ASGI header pairs and query string, which no
-    # `data_collection` option filters, so the scan covers everything else.
-    for frame in frames:
-        frame.pop("vars", None)
+    frames_with_locals = [frame["function"] for frame in frames if "vars" in frame]
     scanned = json.dumps(items)
     leaked = [
         value
@@ -131,6 +126,6 @@ async def test_failed_request_reaches_sentry_without_client_data(
         response.status_code,
         event["request"]["headers"].get("x-request-source"),
         REQUEST_SOURCE in json.dumps(spans),
-        route_client_ip,
+        frames_with_locals,
         leaked,
-    ) == (500, REQUEST_SOURCE, True, "[Filtered]", [])
+    ) == (500, REQUEST_SOURCE, True, [], [])
