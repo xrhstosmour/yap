@@ -1,0 +1,97 @@
+name: Relock
+
+# The only `pyproject.toml` here is `template/pyproject.toml.template`, a
+# `Copier` template, so `template/uv.lock` is refreshed from a render of it.
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  # One branch, so a week with no merge updates the open pull request
+  # instead of opening another.
+  BRANCH: fix/relock-dependencies
+
+jobs:
+  relock:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only a named `bash` adds `pipefail`, without it a failed `uv lock` piped
+    # into `tee` reads as a week with nothing to update.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # `uv lock` can build an sdist from PyPI, so the write token stays out
+      # of `.git/config` and reaches only the step that pushes.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      # `celery-redbeat` is the only optional dependency, so a render with
+      # RedBeat on locks every package a generated project can install.
+      - name: Render the template
+        run: >-
+          uvx copier@9.19.1 copy --trust --vcs-ref HEAD --defaults --skip-tasks
+          -d project_name=Yap -d project_slug=yap
+          -d author_name=Example -d author_email=dev@example.com
+          -d include_redbeat=true
+          . "$RUNNER_TEMP/render"
+      # `copier.yml` excludes `uv.lock`, so the lock goes into the render by
+      # hand, and `uv lock --upgrade` starts from the pins it holds.
+      - name: Upgrade the lock
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          cp "$GITHUB_WORKSPACE/template/uv.lock" uv.lock
+          uv lock --upgrade 2>&1 | tee "$RUNNER_TEMP/lock.log"
+          cp uv.lock "$GITHUB_WORKSPACE/template/uv.lock"
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet template/uv.lock; then
+            echo "Every package is on its latest allowed release."
+            exit 0
+          fi
+          number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')"
+          # A force-push would drop commits someone added to adapt the code.
+          if [ -n "$number" ] && [ "$(gh pr view "$number" --json commits --jq '.commits | length')" -gt 1 ]; then
+            echo "::notice::Pull request #$number holds more than the relock, so it is left for a person to update."
+            exit 0
+          fi
+          {
+            echo '**What**:'
+            echo
+            echo 'Relock `template/uv.lock` to the latest releases `template/pyproject.toml.template` allows:'
+            echo
+            echo '```text'
+            grep -E '^(Updated|Added|Removed) ' "$RUNNER_TEMP/lock.log" || true
+            echo '```'
+            echo
+            echo '**Why**:'
+            echo
+            echo 'Keep the lock that `CI`, `Trivy` and Dependabot alerts read on current releases. When `fastapi`, `sqlmodel` or `typer` moved, read their upgrade guides before merging, a release can deprecate what the template uses.'
+          } > "$RUNNER_TEMP/body.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git commit --message 'Relock `uv.lock` to the latest releases' template/uv.lock
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
+          if [ -z "$number" ]; then
+            gh pr create --base main --head "$BRANCH" --title 'Relock `uv.lock` to the latest releases' --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr edit "$number" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          # A pull request opened with `GITHUB_TOKEN` starts no
+          # `pull_request` run, so `CI` is started on the branch by hand.
+          gh workflow run ci.yml --ref "$BRANCH"
