@@ -72,6 +72,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 - Update `FastAPI` to 0.168.3, `SQLModel` to 0.0.51 and `Typer` to 0.29.4, and store every timestamp column as `timestamptz` through migration `20261218153507973`, since `SQLModel` now refuses a naive `datetime` on write, so API responses carry a UTC offset on every stored time and a project's own naive `timestamp` columns need the same migration
 - Remove `ORJSONResponse` and the `orjson` dependency, deprecated in `FastAPI`, which now serializes declared response types through `Pydantic`
 - Name the app in `[tool.fastapi]` of `pyproject.toml`, so `fastapi dev` and `fastapi run` take no file argument
+- Update `sentry-sdk` to 3, whose `sentry_sdk.init` rejects the `enable_tracing` and `send_default_pii` options, and set its `data_collection` so the request data and traces Sentry receives carry no client IPs, cookies, request bodies, query strings, database or Redis values, task arguments or AI prompts
 - Keep the superuser second factor rule in `app/core/second_factor.py`, so a project that needs the same rule elsewhere calls `lacks_required_second_factor` instead of copying the environment and `is_2fa_enabled` check
 - Remove `app/core/circuit_breaker.py` and the `pybreaker` dependency, nothing in the template used them
 - Require two-factor authentication for superuser API and `WebSocket` routes outside `local`, as `/admin` already did, so a password alone no longer opens them
@@ -104,7 +105,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Keep `sentry-sdk` below 3, whose `sentry_sdk.init` rejects the `enable_tracing` and `send_default_pii` options and crashed the startup of a new project that sets a Sentry DSN outside the local environment, and type the `redis` 8 replies and the values `mypy` 2.5 reads as `Any`, which failed the `mypy` step of a new project's CI
+- Type the `redis` 8 replies and the values `mypy` 2.5 reads as `Any`, which failed the `mypy` step of a new project's CI
 - Add the four `webauthn_credentials` indexes its model declares, whose absence failed the `alembic check` step of every new project's CI, and run `alembic check` in the test suite so a missing index fails the template's own CI
 - Test the migration that rehashes `users.email_hash`, against rows in one case, a pair of one mailbox and a lowercase row that already holds the hash
 - Hash email addresses without regard to letter case, where `Alex@Example.com` registered a second account next to `alex@example.com`, and keep matching rows written before, and rehash the rows written before with a migration, where a pair that was already two accounts keeps both, the older winning a lookup
