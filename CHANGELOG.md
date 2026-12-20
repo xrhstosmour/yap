@@ -104,6 +104,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep `sentry-sdk` below 3, whose `sentry_sdk.init` rejects the `enable_tracing` and `send_default_pii` options and crashed the startup of a new project that sets a Sentry DSN outside the local environment, and type the `redis` 8 replies and the values `mypy` 2.5 reads as `Any`, which failed the `mypy` step of a new project's CI
 - Add the four `webauthn_credentials` indexes its model declares, whose absence failed the `alembic check` step of every new project's CI, and run `alembic check` in the test suite so a missing index fails the template's own CI
 - Test the migration that rehashes `users.email_hash`, against rows in one case, a pair of one mailbox and a lowercase row that already holds the hash
 - Hash email addresses without regard to letter case, where `Alex@Example.com` registered a second account next to `alex@example.com`, and keep matching rows written before, and rehash the rows written before with a migration, where a pair that was already two accounts keeps both, the older winning a lookup
