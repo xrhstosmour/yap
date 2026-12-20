@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 from typing import Any
 
@@ -46,12 +47,13 @@ class _RecordingTransport(Transport):
 def sentry_transport() -> Iterator[_RecordingTransport]:
     """Start Sentry with the app's options, recording what it would send."""
     transport = _RecordingTransport()
+    options = _sentry_options("https://public@sentry.example.com/1")
+    options["integrations"] += [StarletteIntegration(), FastApiIntegration()]
     sentry_sdk.init(
-        **_sentry_options("https://public@sentry.example.com/1"),
+        **options,
         transport=transport,
         default_integrations=False,
         auto_enabling_integrations=False,
-        integrations=[StarletteIntegration(), FastApiIntegration()],
     )
     yield transport
     sentry_sdk.get_global_scope().set_client(None)
@@ -64,7 +66,13 @@ def _failing_app() -> FastAPI:
     async def export_orders(request: Request) -> None:
         await request.json()
         client_ip = request.client.host if request.client else None
-        raise RuntimeError(f"Order export failed, client known: {bool(client_ip)}")
+        logger = logging.getLogger("app.orders")
+        # The one JSON string `structlog` renders per line in staging and
+        # production.
+        logger.warning(
+            json.dumps({"event": "order_export_started", "client_ip": client_ip})
+        )
+        raise RuntimeError("Order export failed")
 
     return application
 
@@ -74,7 +82,8 @@ async def test_failed_request_reaches_sentry_without_client_data(
 ) -> None:
     """A failing request reaches Sentry with its error and trace.
 
-    The client's IPs, cookies, tokens, query string and body stay out.
+    The client's IPs, cookies, tokens, query string and body stay out, also
+    of the log lines it carries.
     """
     transport = ASGITransport(
         app=_failing_app(),
@@ -126,6 +135,7 @@ async def test_failed_request_reaches_sentry_without_client_data(
         response.status_code,
         event["request"]["headers"].get("x-request-source"),
         REQUEST_SOURCE in json.dumps(spans),
+        "order_export_started" in json.dumps(event["breadcrumbs"]),
         frames_with_locals,
         leaked,
-    ) == (500, REQUEST_SOURCE, True, [], [])
+    ) == (500, REQUEST_SOURCE, True, True, [], [])

@@ -6,6 +6,7 @@ with all middleware, routers, and lifespan events.
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,6 +20,9 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import RedirectResponse
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
+from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.types import Breadcrumb
+from sentry_sdk.types import BreadcrumbHint
 from sentry_sdk.types import DataCollectionUserOptions
 from sentry_sdk.types import Event
 from sentry_sdk.types import Hint
@@ -64,7 +68,7 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 # Keys whose values are redacted from Sentry events, in addition to
 # `SENTRY_DATA_COLLECTION`, as defense in depth against PII/secret leakage via
-# request data and extra context.
+# request data, extra context and log lines.
 SENTRY_SENSITIVE_KEYS = (
     "password",
     "token",
@@ -134,10 +138,40 @@ def _scrub_sensitive_data(data: Any) -> Any:  # noqa: ANN401
     return data
 
 
+def _scrub_log_line(line: Any) -> Any:  # noqa: ANN401
+    """Redact known-sensitive keys from a log line.
+
+    In staging and production `structlog` renders each line to one JSON
+    string, which the key scrub sees as a plain string and cannot scrub.
+
+    Args:
+        line: A log line, or any other value, which is returned unchanged.
+
+    Returns:
+        The line with values under sensitive keys replaced.
+    """
+    if not isinstance(line, str):
+        return line
+    try:
+        fields = json.loads(line)
+    except ValueError:
+        return line
+    if not isinstance(fields, dict):
+        return line
+    return json.dumps(_scrub_sensitive_data(fields))
+
+
 def _before_send(event: Event, hint: Hint) -> Event | None:
     """Scrub known-sensitive keys from a Sentry event before it is sent."""
     scrubbed: Event = _scrub_sensitive_data(event)
     return scrubbed
+
+
+def _before_breadcrumb(crumb: Breadcrumb, hint: BreadcrumbHint) -> Breadcrumb | None:
+    """Scrub known-sensitive keys from a log line a breadcrumb carries."""
+    if crumb.get("type") == "log" and "message" in crumb:
+        crumb["message"] = _scrub_log_line(crumb["message"])
+    return crumb
 
 
 def _sentry_options(dsn: str) -> dict[str, Any]:
@@ -155,6 +189,11 @@ def _sentry_options(dsn: str) -> dict[str, Any]:
         "traces_sample_rate": 1.0,
         "data_collection": SENTRY_DATA_COLLECTION,
         "before_send": _before_send,
+        "before_breadcrumb": _before_breadcrumb,
+        # `sentry-sdk` 3 sends every log line at INFO and above as a Sentry
+        # log. App logs already go to stdout, and a line like
+        # `auth_rate_limit_exceeded` carries the client IP.
+        "integrations": [LoggingIntegration(level=None)],
     }
 
 
