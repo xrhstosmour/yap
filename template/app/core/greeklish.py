@@ -139,7 +139,7 @@ TONOS_MAP: Final = str.maketrans(
 )
 
 
-_FINAL_SIGMA_RE: Final[re.Pattern] = re.compile(r"\u03c3\b")
+_FINAL_SIGMA_RE: Final[re.Pattern[str]] = re.compile(r"\u03c3\b")
 
 
 def remove_tonos(text: str) -> str:

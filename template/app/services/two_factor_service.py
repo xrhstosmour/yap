@@ -11,6 +11,7 @@ import json
 import secrets
 from datetime import UTC
 from datetime import datetime
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import delete
@@ -672,7 +673,9 @@ class TwoFactorAuthService:
             InvalidTOTPError: If challenge is expired or invalid.
         """
         redis = await get_redis()
-        user_id_str = await redis.getdel(f"2fa:challenge:{challenge_token}")
+        user_id_str = cast(
+            str | None, await redis.getdel(f"2fa:challenge:{challenge_token}")
+        )
 
         if not user_id_str:
             raise InvalidTOTPError("Challenge token expired or invalid.")
