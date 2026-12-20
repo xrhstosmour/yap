@@ -72,7 +72,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 - Update `FastAPI` to 0.168.3, `SQLModel` to 0.0.51 and `Typer` to 0.29.4, and store every timestamp column as `timestamptz` through migration `20261218153507973`, since `SQLModel` now refuses a naive `datetime` on write, so API responses carry a UTC offset on every stored time and a project's own naive `timestamp` columns need the same migration
 - Remove `ORJSONResponse` and the `orjson` dependency, deprecated in `FastAPI`, which now serializes declared response types through `Pydantic`
 - Name the app in `[tool.fastapi]` of `pyproject.toml`, so `fastapi dev` and `fastapi run` take no file argument
-- Update `sentry-sdk` to 3, whose `sentry_sdk.init` rejects the `enable_tracing` and `send_default_pii` options, and set its `data_collection` so the request data and traces Sentry receives carry no client IPs, cookies, request bodies, query strings, database or Redis values, task arguments or AI prompts
+- Update `sentry-sdk` to 3, whose `sentry_sdk.init` rejects the `enable_tracing` and `send_default_pii` options, and set its `data_collection` so the request data and traces Sentry receives carry no client IPs, cookies, request bodies, query strings, database or Redis values, task arguments or AI prompts, and keep it from sending every log line as a Sentry log, which 3 does by default and which carried the client IP of `auth_rate_limit_exceeded`, while an ERROR line still opens an issue as it did in 2
 - Keep the superuser second factor rule in `app/core/second_factor.py`, so a project that needs the same rule elsewhere calls `lacks_required_second_factor` instead of copying the environment and `is_2fa_enabled` check
 - Remove `app/core/circuit_breaker.py` and the `pybreaker` dependency, nothing in the template used them
 - Require two-factor authentication for superuser API and `WebSocket` routes outside `local`, as `/admin` already did, so a password alone no longer opens them
@@ -211,6 +211,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Stop sending stack frame locals to Sentry, a failed request's locals held its raw headers, cookies and query string, which no key filter matched, and scrub the JSON log lines in breadcrumbs and logged errors by the same keys as the rest of an event
 - Update `dnspython` to 2.9.2 in `uv.lock`, clearing a high excessive memory and CPU use finding (GHSA-vvf4-9x63-8xvv)
 - Neutralize an unverified account when a Google or Apple sign in links to it instead of linking it, and bind email verification tokens to the address
 - Remove a user's passkeys on password reset

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 from typing import Any
 
@@ -46,12 +47,13 @@ class _RecordingTransport(Transport):
 def sentry_transport() -> Iterator[_RecordingTransport]:
     """Start Sentry with the app's options, recording what it would send."""
     transport = _RecordingTransport()
+    options = _sentry_options("https://public@sentry.example.com/1")
+    options["integrations"] += [StarletteIntegration(), FastApiIntegration()]
     sentry_sdk.init(
-        **_sentry_options("https://public@sentry.example.com/1"),
+        **options,
         transport=transport,
         default_integrations=False,
         auto_enabling_integrations=False,
-        integrations=[StarletteIntegration(), FastApiIntegration()],
     )
     yield transport
     sentry_sdk.get_global_scope().set_client(None)
@@ -64,7 +66,16 @@ def _failing_app() -> FastAPI:
     async def export_orders(request: Request) -> None:
         await request.json()
         client_ip = request.client.host if request.client else None
-        raise RuntimeError(f"Order export failed, client known: {bool(client_ip)}")
+        logger = logging.getLogger("app.orders")
+        # The one JSON string `structlog` renders per line in staging and
+        # production.
+        logger.warning(
+            json.dumps({"event": "order_export_started", "client_ip": client_ip})
+        )
+        logger.error(
+            json.dumps({"event": "order_export_retry_failed", "client_ip": client_ip})
+        )
+        raise RuntimeError("Order export failed")
 
     return application
 
@@ -72,9 +83,11 @@ def _failing_app() -> FastAPI:
 async def test_failed_request_reaches_sentry_without_client_data(
     sentry_transport: _RecordingTransport,
 ) -> None:
-    """A failing request reaches Sentry with its error and trace.
+    """A failing request reaches Sentry with its errors and trace.
 
-    The client's IPs, cookies, tokens, query string and body stay out.
+    The exception and the error it logged each open an issue. The client's
+    IPs, cookies, tokens, query string and body stay out, also of the log
+    lines it carries.
     """
     transport = ASGITransport(
         app=_failing_app(),
@@ -102,15 +115,14 @@ async def test_failed_request_reaches_sentry_without_client_data(
         for envelope in sentry_transport.envelopes
         for item in envelope.items
     ]
-    (event,) = [payload for kind, payload in items if kind == "event"]
+    events = [payload for kind, payload in items if kind == "event"]
+    (event,) = [payload for payload in events if "exception" in payload]
+    logged_errors = [
+        payload["logentry"]["message"] for payload in events if "logentry" in payload
+    ]
     spans = [payload for kind, payload in items if kind == "span"]
     frames = event["exception"]["values"][0]["stacktrace"]["frames"]
-    (route_frame,) = [frame for frame in frames if frame["function"] == "export_orders"]
-    route_client_ip = route_frame.get("vars", {}).get("client_ip")
-    # Frame locals hold the raw ASGI header pairs and query string, which no
-    # `data_collection` option filters, so the scan covers everything else.
-    for frame in frames:
-        frame.pop("vars", None)
+    frames_with_locals = [frame["function"] for frame in frames if "vars" in frame]
     scanned = json.dumps(items)
     leaked = [
         value
@@ -131,6 +143,8 @@ async def test_failed_request_reaches_sentry_without_client_data(
         response.status_code,
         event["request"]["headers"].get("x-request-source"),
         REQUEST_SOURCE in json.dumps(spans),
-        route_client_ip,
+        "order_export_started" in json.dumps(event["breadcrumbs"]),
+        ["order_export_retry_failed" in message for message in logged_errors],
+        frames_with_locals,
         leaked,
-    ) == (500, REQUEST_SOURCE, True, "[Filtered]", [])
+    ) == (500, REQUEST_SOURCE, True, True, [True], [], [])
