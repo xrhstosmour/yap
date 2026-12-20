@@ -6,15 +6,18 @@ and defines common background tasks.
 
 from __future__ import annotations
 
+import logging
 import ssl
 from typing import Any
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import setup_logging as celery_setup_logging
 from celery.signals import task_failure
 from celery.signals import worker_shutdown
 
 from app.core.logging import get_logger
+from app.core.logging import setup_logging
 from app.core.settings import settings
 
 logger = get_logger("celery")
@@ -115,6 +118,15 @@ celery_app.conf.task_routes = {
     "app.tasks.cleanup.*": {"queue": "cleanup"},
     "app.tasks.outbox.*": {"queue": "events"},
 }
+
+
+# Without a receiver here, Celery configures the root logger itself and
+# `structlog` keeps its default `PrintLogger`, so worker and beat lines skip the
+# standard library, print as console text in production, and never reach
+# Sentry. With one, Celery also leaves `sys.stdout` alone.
+@celery_setup_logging.connect
+def _on_setup_logging(loglevel: int, **signal_kwargs: object) -> None:
+    setup_logging(logging.getLevelName(loglevel))
 
 
 # Log task failures with full context for monitoring.
