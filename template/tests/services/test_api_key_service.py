@@ -445,8 +445,8 @@ class TestVerify:
     @pytest.mark.parametrize(
         ("last_used_at", "written"),
         [
-            (datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=1), False),
-            (datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=10), True),
+            (datetime.now(UTC) - timedelta(minutes=1), False),
+            (datetime.now(UTC) - timedelta(minutes=10), True),
         ],
         ids=["recent", "stale"],
     )

@@ -145,10 +145,7 @@ class APIKey(BaseModel, table=True):
         """
         if self.expires_at is None:
             return False
-        expires_at = self.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=UTC)
-        return datetime.now(UTC) > expires_at
+        return datetime.now(UTC) > self.expires_at
 
     def is_valid(self) -> bool:
         """Check if the API key is valid for use.

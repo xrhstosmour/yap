@@ -47,8 +47,6 @@ def _is_stale(last_used_at: datetime | None) -> bool:
     """
     if last_used_at is None:
         return True
-    if last_used_at.tzinfo is None:
-        last_used_at = last_used_at.replace(tzinfo=UTC)
     return datetime.now(UTC) - last_used_at >= LAST_USED_INTERVAL
 
 
