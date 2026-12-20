@@ -72,6 +72,9 @@ def _failing_app() -> FastAPI:
         logger.warning(
             json.dumps({"event": "order_export_started", "client_ip": client_ip})
         )
+        logger.error(
+            json.dumps({"event": "order_export_retry_failed", "client_ip": client_ip})
+        )
         raise RuntimeError("Order export failed")
 
     return application
@@ -80,10 +83,11 @@ def _failing_app() -> FastAPI:
 async def test_failed_request_reaches_sentry_without_client_data(
     sentry_transport: _RecordingTransport,
 ) -> None:
-    """A failing request reaches Sentry with its error and trace.
+    """A failing request reaches Sentry with its errors and trace.
 
-    The client's IPs, cookies, tokens, query string and body stay out, also
-    of the log lines it carries.
+    The exception and the error it logged each open an issue. The client's
+    IPs, cookies, tokens, query string and body stay out, also of the log
+    lines it carries.
     """
     transport = ASGITransport(
         app=_failing_app(),
@@ -111,7 +115,11 @@ async def test_failed_request_reaches_sentry_without_client_data(
         for envelope in sentry_transport.envelopes
         for item in envelope.items
     ]
-    (event,) = [payload for kind, payload in items if kind == "event"]
+    events = [payload for kind, payload in items if kind == "event"]
+    (event,) = [payload for payload in events if "exception" in payload]
+    logged_errors = [
+        payload["logentry"]["message"] for payload in events if "logentry" in payload
+    ]
     spans = [payload for kind, payload in items if kind == "span"]
     frames = event["exception"]["values"][0]["stacktrace"]["frames"]
     frames_with_locals = [frame["function"] for frame in frames if "vars" in frame]
@@ -136,6 +144,7 @@ async def test_failed_request_reaches_sentry_without_client_data(
         event["request"]["headers"].get("x-request-source"),
         REQUEST_SOURCE in json.dumps(spans),
         "order_export_started" in json.dumps(event["breadcrumbs"]),
+        ["order_export_retry_failed" in message for message in logged_errors],
         frames_with_locals,
         leaked,
-    ) == (500, REQUEST_SOURCE, True, True, [], [])
+    ) == (500, REQUEST_SOURCE, True, True, [True], [], [])

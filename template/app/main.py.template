@@ -7,6 +7,7 @@ with all middleware, routers, and lifespan events.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -164,6 +165,11 @@ def _scrub_log_line(line: Any) -> Any:  # noqa: ANN401
 def _before_send(event: Event, hint: Hint) -> Event | None:
     """Scrub known-sensitive keys from a Sentry event before it is sent."""
     scrubbed: Event = _scrub_sensitive_data(event)
+    log_entry = scrubbed.get("logentry")
+    if log_entry:
+        scrubbed["logentry"] = {
+            field: _scrub_log_line(value) for field, value in log_entry.items()
+        }
     return scrubbed
 
 
@@ -191,9 +197,12 @@ def _sentry_options(dsn: str) -> dict[str, Any]:
         "before_send": _before_send,
         "before_breadcrumb": _before_breadcrumb,
         # `sentry-sdk` 3 sends every log line at INFO and above as a Sentry
-        # log. App logs already go to stdout, and a line like
-        # `auth_rate_limit_exceeded` carries the client IP.
-        "integrations": [LoggingIntegration(level=None)],
+        # log and no longer turns an ERROR line into an event, the reverse of
+        # 2. App logs already go to stdout, and a line like
+        # `auth_rate_limit_exceeded` carries the client IP, while an error that
+        # is logged and handled, like `google_token_refused`, should still
+        # open an issue.
+        "integrations": [LoggingIntegration(level=None, event_level=logging.ERROR)],
     }
 
 
