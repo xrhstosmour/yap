@@ -284,7 +284,8 @@ async def download_object(object_key: str, bucket: str | None = None) -> bytes:
     bucket = bucket or settings.STORAGE_BUCKET
     client = _s3_client()
     response = await asyncio.to_thread(client.get_object, Bucket=bucket, Key=object_key)
-    return await asyncio.to_thread(response["Body"].read)
+    data: bytes = await asyncio.to_thread(response["Body"].read)
+    return data
 
 
 async def upload_file(

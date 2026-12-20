@@ -16,8 +16,8 @@ from app.core.greeklish import greeklish_to_greek
 
 # Anything that is not a letter, a digit or a single space. Punctuation in a
 # venue name ("Ο Θανάσης", "Κρητικός - Ψητοπωλείο") is noise for matching.
-_NON_SEARCHABLE_RE: Final[re.Pattern] = re.compile(r"[^\w\s]", re.UNICODE)
-_WHITESPACE_RE: Final[re.Pattern] = re.compile(r"\s+")
+_NON_SEARCHABLE_RE: Final[re.Pattern[str]] = re.compile(r"[^\w\s]", re.UNICODE)
+_WHITESPACE_RE: Final[re.Pattern[str]] = re.compile(r"\s+")
 
 # A string is treated as Greeklish only if it carries no Greek letters at
 # all. Mixed input is far more likely to be Greek with a stray Latin letter

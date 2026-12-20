@@ -372,6 +372,7 @@ class PushService:
             return None
 
         body = response.json()
-        self._google_token = body["access_token"]
+        access_token: str = body["access_token"]
+        self._google_token = access_token
         self._google_token_expires_at = now + body.get("expires_in", 3600)
-        return self._google_token
+        return access_token
