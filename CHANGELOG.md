@@ -80,6 +80,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 - Include soft-deleted rows in the personal data export, marked by their own `deleted_at`
 - Keep the application code in the image root-owned, as the `Dockerfile` comment already said, and depend on `bcrypt` directly instead of the unused `pwdlib`
 - Run `GlitchTip` 6 as one all-in-one container of about 200 MiB instead of a web and worker pair of about 1.2 GiB, and add `EMAIL_URL` and `GLITCHTIP_DOMAIN`, which it requires, an existing `GlitchTip` 4 database must first be migrated by a `5.x` image and `PostgreSQL` restarted for `max_locks_per_transaction`
+- Note in `README.md` that the bundled `GlitchTip` 6.2.6 drops the traces `sentry-sdk` 3 sends, errors still reach it
 - Rename `GlitchTip`'s `REDIS_URL` to `VALKEY_URL`, the name `GlitchTip` 6 documents, `setup.sh` adds it to an existing `.env` with the current Redis password, and the old `REDIS_URL` line is no longer read and can be removed
 - Keep a changed email address in `pending_email` and mail the link to it, for self and admin updates, so the account keeps its proven address until the link is opened, and drop a change still waiting on a password change or reset
 - Require a fresh proof, a `password`, a `totp_code` or a recent `auth_time`, for 2FA enrollment and confirmation, passkey registration and `DELETE /users/me`, answering 401 with the `REAUTH_REQUIRED` code when it is missing
