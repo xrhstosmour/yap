@@ -18,7 +18,6 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Annotated
 from typing import Any
-from typing import cast
 
 import redis.asyncio as redis
 import redis.asyncio.cluster as redis_cluster
@@ -396,10 +395,10 @@ class CacheService:
             async for key in self.redis.scan_iter(match=full_pattern):
                 batch.append(key)
                 if len(batch) >= 100:
-                    deleted += cast(int, await self.redis.delete(*batch))
+                    deleted += await self.redis.delete(*batch)
                     batch.clear()
             if batch:
-                deleted += cast(int, await self.redis.delete(*batch))
+                deleted += await self.redis.delete(*batch)
         except (
             ConnectionError,
             TimeoutError,
@@ -424,7 +423,7 @@ class CacheService:
             True if key exists
         """
         full_key = self._make_key(key)
-        return cast(int, await self.redis.exists(full_key)) > 0
+        return int(await self.redis.exists(full_key)) > 0
 
     async def increment(self, key: str, amount: int = 1) -> int:
         """Atomically increment a counter.
@@ -437,7 +436,7 @@ class CacheService:
             New value after increment
         """
         full_key = self._make_key(key)
-        return cast(int, await self.redis.incr(full_key, amount))
+        return int(await self.redis.incr(full_key, amount))
 
     async def get_ttl(self, key: str) -> int:
         """Get remaining TTL for a key.
@@ -449,7 +448,7 @@ class CacheService:
             TTL in seconds, -1 if no TTL, -2 if key doesn't exist
         """
         full_key = self._make_key(key)
-        return cast(int, await self.redis.ttl(full_key))
+        return int(await self.redis.ttl(full_key))
 
 
 async def get_cache() -> CacheService:

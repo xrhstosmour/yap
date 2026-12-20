@@ -17,6 +17,7 @@ from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
 from typing import Any
+from typing import cast
 from uuid import UUID
 
 import bcrypt
@@ -576,7 +577,7 @@ async def purge_user_tokens(user_id: UUID) -> None:
 
     redis = await get_redis()
     for prefix in _USER_TOKEN_PREFIXES:
-        previous: str | None = await redis.getdel(f"{prefix}:user:{user_id}")
+        previous = cast(str | None, await redis.getdel(f"{prefix}:user:{user_id}"))
         if previous:
             await redis.delete(f"{prefix}:{previous}")
 
@@ -634,7 +635,7 @@ async def verify_email_verification_token(token: str) -> tuple[UUID, str] | None
     key = f"{_EMAIL_VERIFICATION_PREFIX}:{token}"
 
     # Atomic get-and-delete ensures single-use semantics with no race window.
-    stored: str | None = await redis.getdel(key)
+    stored = cast(str | None, await redis.getdel(key))
 
     if not stored:
         return None
@@ -695,7 +696,7 @@ async def verify_password_reset_token(token: str) -> UUID | None:
     key = f"{_PASSWORD_RESET_PREFIX}:{token}"
 
     # Atomic get-and-delete ensures single-use semantics with no race window.
-    user_id_str: str | None = await redis.getdel(key)
+    user_id_str = cast(str | None, await redis.getdel(key))
 
     if not user_id_str:
         return None
@@ -773,7 +774,7 @@ async def _consume_oauth_state(prefix: str, state: str) -> str | None:
     redis = await get_redis()
 
     # Atomic get-and-delete: no race window between read and delete.
-    stored_uri: str | None = await redis.getdel(f"{prefix}:{state}")
+    stored_uri = cast(str | None, await redis.getdel(f"{prefix}:{state}"))
     return stored_uri
 
 
@@ -1087,7 +1088,7 @@ async def verify_magic_link_token(token: str) -> UUID | None:
     key = f"{_MAGIC_LINK_PREFIX}:{token}"
 
     # Atomic get-and-delete ensures single-use semantics with no race window.
-    user_id_str: str | None = await redis.getdel(key)
+    user_id_str = cast(str | None, await redis.getdel(key))
 
     if not user_id_str:
         return None

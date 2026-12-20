@@ -13,6 +13,7 @@ from datetime import UTC
 from datetime import datetime
 from hashlib import sha256
 from typing import Any
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import delete
@@ -129,8 +130,9 @@ class WebAuthnService:
         self, user: User, credential: dict, device_name: str = "Passkey"
     ) -> WebAuthnCredential:
         redis = await get_redis()
-        challenge_b64 = await redis.getdel(
-            f"{_WEBAUTHN_CHALLENGE_PREFIX}:register:{user.id}"
+        challenge_b64 = cast(
+            str | None,
+            await redis.getdel(f"{_WEBAUTHN_CHALLENGE_PREFIX}:register:{user.id}"),
         )
         if not challenge_b64:
             raise WebAuthnError("Registration challenge expired or invalid.")
@@ -265,8 +267,9 @@ class WebAuthnService:
             challenge_session_key if challenge_session_key else str(stored_cred.user_id)
         )
         redis = await get_redis()
-        challenge_b64 = await redis.getdel(
-            f"{_WEBAUTHN_CHALLENGE_PREFIX}:auth:{lookup_key}"
+        challenge_b64 = cast(
+            str | None,
+            await redis.getdel(f"{_WEBAUTHN_CHALLENGE_PREFIX}:auth:{lookup_key}"),
         )
         if not challenge_b64:
             raise WebAuthnError("Authentication challenge expired or invalid.")

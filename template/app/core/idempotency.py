@@ -67,7 +67,7 @@ class IdempotencyService:
             }
         ).encode()
 
-    def _deserialize(self, raw: bytes) -> CachedResponse | None:
+    def _deserialize(self, raw: str | bytes) -> CachedResponse | None:
         try:
             data = json.loads(raw)
             return CachedResponse(
