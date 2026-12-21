@@ -43,14 +43,6 @@ class TestSetupLogging:
                 setup_logging(log_level=level)
                 mock_configure.assert_called()
 
-    def test_invalid_log_level_defaults_to_info(self) -> None:
-        """setup_logging() with an invalid level should warn and fall back to INFO."""
-        with patch("structlog.configure") as mock_configure:
-            with patch("logging.warning") as mock_warning:
-                setup_logging(log_level="INVALID")
-                mock_warning.assert_called_once()
-                mock_configure.assert_called()
-
     def test_pre_configured_loggers_are_suppressed(self) -> None:
         """Third-party loggers should be set to WARNING after setup."""
         # Capture state before setup for a specific logger
@@ -213,4 +205,32 @@ def test_a_line_celery_logs_prints_as_json_like_the_apps_own(
         True,
         True,
         ("export_failed", "job-1"),
+    )
+
+
+@pytest.mark.usefixtures("production_process")
+def test_an_invalid_log_level_warns_and_logs_info_lines_as_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """In production an unknown level prints a warning, then logs from INFO up,
+    each line one JSON object, as a valid level does."""
+    monkeypatch.setattr(logging.root, "handlers", [])
+    setup_logging("VERBOSE")
+
+    get_logger("app.tasks.export").debug("export_batch_read", job_id="job-1")
+    get_logger("app.tasks.export").info("export_started", job_id="job-1")
+
+    output = capsys.readouterr()
+    assert (
+        [
+            (line["level"], line["message"])
+            for line in map(json.loads, output.out.splitlines())
+        ],
+        output.err,
+    ) == (
+        [
+            ("warning", "Invalid LOG_LEVEL 'VERBOSE', defaulting to INFO"),
+            ("info", "export_started"),
+        ],
+        "",
     )

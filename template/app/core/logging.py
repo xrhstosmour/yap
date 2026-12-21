@@ -177,10 +177,10 @@ def setup_logging(log_level: str = "INFO") -> None:
 
     # Validate and normalize log level.
     valid_levels = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
-    if log_level.upper() not in valid_levels:
-        logging.warning("Invalid LOG_LEVEL '%s', defaulting to INFO", log_level)
-        log_level = "INFO"
-    level = getattr(logging, log_level.upper())
+    level_name = log_level.upper()
+    if level_name not in valid_levels:
+        level_name = "INFO"
+    level = getattr(logging, level_name)
 
     # Configure standard library logging.
     handler = logging.StreamHandler(sys.stdout)
@@ -194,6 +194,12 @@ def setup_logging(log_level: str = "INFO") -> None:
         )
     )
     logging.basicConfig(handlers=[handler], level=level)
+    # Warn only now: a `logging.warning()` before `basicConfig()` installs
+    # the default stderr handler, and `basicConfig()` then adds none.
+    if level_name != log_level.upper():
+        logging.getLogger(__name__).warning(
+            "Invalid LOG_LEVEL '%s', defaulting to INFO", log_level
+        )
 
     # Reduce noise from third-party libraries.
     for logger_name in [
