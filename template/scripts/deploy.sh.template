@@ -12,7 +12,7 @@ set -euo pipefail
 # Copies the project to ~/{{ project_slug }} on the server, without the git
 # history, local environments or development settings, puts the production
 # settings beside it readable by the login user only, then builds the images,
-# dumps the database, applies the migrations, starts the whole stack there and
+# dumps the databases, applies the migrations, starts the whole stack there and
 # waits until every container reports healthy.
 #
 # The first deploy needs `--seed`. It is asked for rather than done every
@@ -79,6 +79,11 @@ placeholders=$(grep -E '^[A-Z0-9_]+=(your-|replace-|changeme)' "$ENVIRONMENT_FIL
 if grep -qE '^ENVIRONMENT=(local|development)$' "$ENVIRONMENT_FILE"; then
     error "$ENVIRONMENT_FILE sets ENVIRONMENT for development, set it to production."
 fi
+
+# The database requests are routed to beside the main one, on the same schema.
+# Its name goes into the script the server runs, so it is checked first.
+ADDITIONAL_DATABASE=$(sed -n 's/^POSTGRESQL_ADDITIONAL_DATABASE=//p' "$ENVIRONMENT_FILE" | head -1 | tr -d "\"'")
+[[ "$ADDITIONAL_DATABASE" =~ ^[A-Za-z0-9_-]*$ ]] || error "$ENVIRONMENT_FILE sets POSTGRESQL_ADDITIONAL_DATABASE to a name with other than letters, digits, _ and -."
 
 # The settings that go to the server, with this deployment's address. Built
 # in a private temporary file and removed however the script ends.
@@ -184,7 +189,7 @@ if ! $COMPOSE run --rm --no-deps -T app python -c 'import app.core.settings' </d
 fi
 rm -f settings-error.log
 
-# The database is dumped and migrated before the new containers start, or they
+# The databases are dumped and migrated before the new containers start, or they
 # would run on the old schema. A failed dump or migration stops the deploy here
 # with the old containers still serving. Every command's input is closed, for
 # the same reason as above.
@@ -192,6 +197,10 @@ $COMPOSE up -d --wait --wait-timeout 300 postgresql </dev/null
 bash scripts/backup.sh </dev/null
 if ! $COMPOSE run --rm --no-deps -T app alembic upgrade head </dev/null; then
     echo "The migrations failed, the running containers were left as they were." >&2
+    exit 1
+fi
+if [ -n "$ADDITIONAL_DATABASE" ] && ! $COMPOSE run --rm --no-deps -T -e POSTGRESQL_DATABASE="$ADDITIONAL_DATABASE" app alembic upgrade head </dev/null; then
+    echo "The migrations of $ADDITIONAL_DATABASE failed, the running containers were left as they were." >&2
     exit 1
 fi
 if [ "$SEED" = yes ] && ! $COMPOSE run --rm --no-deps -T app python -m app.initial_data </dev/null; then

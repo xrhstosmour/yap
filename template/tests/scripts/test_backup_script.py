@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import os
 import shutil
 import subprocess
@@ -122,3 +123,86 @@ class TestBackupDoesNotSourceEnvironment:
 
         assert configured.is_dir()
         assert not (project / "backups").exists()
+
+
+# Stands in for `docker`: a running container, and a dump that names its
+# database.
+DOCKER_STUB = """#!/bin/sh
+case "$*" in
+    *" ps "*) echo container ;;
+    *pg_dump*) echo "$*" | sed 's/.* -d \\([^ ]*\\).*/dump of \\1/' ;;
+esac
+"""
+
+
+def _stub_docker(project: Path) -> dict[str, str]:
+    """Put the `docker` stand-in ahead of the real one.
+
+    Args:
+        project: Directory laid out by `_project`.
+
+    Returns:
+        The environment to run the script in.
+    """
+    programs = project / "bin"
+    programs.mkdir()
+    (programs / "docker").write_text(DOCKER_STUB)
+    (programs / "docker").chmod(0o755)
+    return {
+        "PATH": f"{programs}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "HOME": str(project),
+    }
+
+
+class TestDatabasesDumped:
+    """Every database the app writes to is in the backup."""
+
+    def _dumps(self, tmp_path: Path, additional: str) -> list[str]:
+        """Run a backup and read what each dump holds.
+
+        Args:
+            tmp_path: Pytest temporary directory.
+            additional: Line for the additional database in `.env`.
+
+        Returns:
+            The contents of the dumps, sorted.
+        """
+        project = _project(
+            tmp_path,
+            f"POSTGRESQL_PASSWORD=secret\nPOSTGRESQL_DATABASE=app\n{additional}",
+        )
+        result = subprocess.run(
+            ["bash", str(project / "scripts" / "backup.sh")],
+            capture_output=True,
+            text=True,
+            cwd=project,
+            timeout=60,
+            check=False,
+            env=_stub_docker(project),
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return sorted(
+            gzip.decompress(dump.read_bytes()).decode().strip()
+            for dump in (project / "backups").glob("*.sql.gz")
+        )
+
+    def test_the_additional_database_is_dumped_beside_the_main_one(
+        self, tmp_path: Path
+    ) -> None:
+        """A deploy migrates both, so both need a dump to go back to.
+
+        Args:
+            tmp_path: Pytest temporary directory.
+        """
+        dumps = self._dumps(tmp_path, "POSTGRESQL_ADDITIONAL_DATABASE=app_archive\n")
+        assert dumps == ["dump of app", "dump of app_archive"]
+
+    def test_without_one_only_the_main_database_is_dumped(self, tmp_path: Path) -> None:
+        """Most projects have no additional database.
+
+        Args:
+            tmp_path: Pytest temporary directory.
+        """
+        assert self._dumps(tmp_path, "POSTGRESQL_ADDITIONAL_DATABASE=\n") == [
+            "dump of app"
+        ]
