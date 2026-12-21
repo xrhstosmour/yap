@@ -174,6 +174,8 @@ def _application() -> FastAPI:
         return {"ok": False}
 
     @application.get("/api/v1/ready")
+    @application.get("/api/v1/live")
+    @application.get("/api/v1/health")
     async def ready() -> dict[str, bool]:
         return {"ok": True}
 
@@ -440,7 +442,9 @@ class TestNormalizeClientAddress:
 class TestExemptions:
     """Probes, preflights, WebSockets and the admin surface are never limited."""
 
-    @pytest.mark.parametrize("path", ["/api/v1/ready", "/admin/page"])
+    @pytest.mark.parametrize(
+        "path", ["/api/v1/ready", "/api/v1/live", "/api/v1/health", "/admin/page"]
+    )
     def test_exempt_paths_pass_past_the_allowance(self, path: str) -> None:
         """Past the allowance they still answer."""
         client = _client()

@@ -19,6 +19,7 @@ from sentry_sdk.types import Event
 from sentry_sdk.types import Hint
 from sentry_sdk.types import SamplingContext
 
+from app.core.probes import PROBE_PATHS
 from app.core.settings import settings
 
 # Keys whose values are redacted from Sentry events, in addition to
@@ -75,9 +76,7 @@ SENTRY_DATA_COLLECTION: DataCollectionUserOptions = {
 # A failure in them still reaches Sentry as an event, which tracing does not
 # decide.
 UNTRACED_TASKS = frozenset({"app.tasks.outbox.process_outbox"})
-UNTRACED_PATHS = frozenset(
-    f"{settings.API_V1_STR}/{probe}" for probe in ("live", "ready", "health")
-)
+UNTRACED_PATHS = PROBE_PATHS
 # The tasks the outbox poll sends carry the poll's trace, which is never sampled.
 EVENT_TASK_PREFIX = "app.events."
 

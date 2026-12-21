@@ -44,6 +44,7 @@ from starlette.datastructures import Headers
 
 from app.core.cache import get_redis
 from app.core.logging import get_logger
+from app.core.probes import PROBE_PATHS
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit import rate_limited_detail
 from app.core.security import ALGORITHM
@@ -60,14 +61,7 @@ if TYPE_CHECKING:
 logger = get_logger("api.global_rate_limit")
 
 #: Probes and the like, never limited or counted.
-EXEMPT_PATHS = frozenset(
-    {
-        f"{settings.API_V1_STR}/live",
-        f"{settings.API_V1_STR}/ready",
-        f"{settings.API_V1_STR}/health",
-        "/admin",
-    }
-)
+EXEMPT_PATHS = PROBE_PATHS | {"/admin"}
 
 #: The administration surface and its stylesheet.
 EXEMPT_PREFIXES = ("/admin/",)
