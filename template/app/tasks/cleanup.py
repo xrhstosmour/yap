@@ -26,32 +26,27 @@ def cleanup_old_audit_logs(self, days: int = 365) -> dict:
     """
     logger.info("audit_cleanup_started", task_id=self.request.id, days=days)
 
-    try:
-        import asyncio
+    import asyncio
 
-        from app.database import celery_session_factory
-        from app.repositories.audit_repository import AuditLogRepository
+    from app.database import celery_session_factory
+    from app.repositories.audit_repository import AuditLogRepository
 
-        async def _run() -> int:
-            async with celery_session_factory() as session:
-                repository = AuditLogRepository(session)
-                count = await repository.cleanup_old_logs(days=days)
-                await session.commit()
-                return count
+    async def _run() -> int:
+        async with celery_session_factory() as session:
+            repository = AuditLogRepository(session)
+            count = await repository.cleanup_old_logs(days=days)
+            await session.commit()
+            return count
 
-        count = asyncio.run(_run())
+    count = asyncio.run(_run())
 
-        logger.info("audit_cleanup_completed", task_id=self.request.id, count=count)
+    logger.info("audit_cleanup_completed", task_id=self.request.id, count=count)
 
-        return {
-            "status": "completed",
-            "archived_count": count,
-            "task_id": self.request.id,
-        }
-
-    except Exception as e:
-        logger.error("audit_cleanup_failed", task_id=self.request.id, error=str(e))
-        raise
+    return {
+        "status": "completed",
+        "archived_count": count,
+        "task_id": self.request.id,
+    }
 
 
 @celery_app.task(bind=True, name="app.tasks.cleanup.cleanup_expired_api_keys")
@@ -63,32 +58,27 @@ def cleanup_expired_api_keys(self) -> dict:
     """
     logger.info("apikey_cleanup_started", task_id=self.request.id)
 
-    try:
-        import asyncio
+    import asyncio
 
-        from app.database import celery_session_factory
-        from app.repositories.api_key_repository import APIKeyRepository
+    from app.database import celery_session_factory
+    from app.repositories.api_key_repository import APIKeyRepository
 
-        async def _run() -> int:
-            async with celery_session_factory() as session:
-                repository = APIKeyRepository(session)
-                count = await repository.deactivate_expired_keys()
-                await session.commit()
-                return count
+    async def _run() -> int:
+        async with celery_session_factory() as session:
+            repository = APIKeyRepository(session)
+            count = await repository.deactivate_expired_keys()
+            await session.commit()
+            return count
 
-        count = asyncio.run(_run())
+    count = asyncio.run(_run())
 
-        logger.info("apikey_cleanup_completed", task_id=self.request.id, count=count)
+    logger.info("apikey_cleanup_completed", task_id=self.request.id, count=count)
 
-        return {
-            "status": "completed",
-            "deactivated_count": count,
-            "task_id": self.request.id,
-        }
-
-    except Exception as e:
-        logger.error("apikey_cleanup_failed", task_id=self.request.id, error=str(e))
-        raise
+    return {
+        "status": "completed",
+        "deactivated_count": count,
+        "task_id": self.request.id,
+    }
 
 
 @celery_app.task(bind=True, name="app.tasks.cleanup.purge_graveyard")
@@ -107,32 +97,27 @@ def purge_graveyard(self, retention_days: int = 30) -> dict:
         retention_days=retention_days,
     )
 
-    try:
-        import asyncio
+    import asyncio
 
-        from app.database import celery_session_factory
-        from app.repositories.graveyard_repository import GraveyardRepository
+    from app.database import celery_session_factory
+    from app.repositories.graveyard_repository import GraveyardRepository
 
-        async def _run() -> int:
-            async with celery_session_factory() as session:
-                repository = GraveyardRepository(session)
-                count = await repository.purge(retention_days=retention_days)
-                await session.commit()
-                return count
+    async def _run() -> int:
+        async with celery_session_factory() as session:
+            repository = GraveyardRepository(session)
+            count = await repository.purge(retention_days=retention_days)
+            await session.commit()
+            return count
 
-        count = asyncio.run(_run())
+    count = asyncio.run(_run())
 
-        logger.info("graveyard_purge_completed", task_id=self.request.id, count=count)
+    logger.info("graveyard_purge_completed", task_id=self.request.id, count=count)
 
-        return {
-            "status": "completed",
-            "purged_count": count,
-            "task_id": self.request.id,
-        }
-
-    except Exception as e:
-        logger.error("graveyard_purge_failed", task_id=self.request.id, error=str(e))
-        raise
+    return {
+        "status": "completed",
+        "purged_count": count,
+        "task_id": self.request.id,
+    }
 
 
 @celery_app.task(bind=True, name="app.tasks.cleanup.generate_reports")
@@ -147,50 +132,45 @@ def generate_reports(self) -> dict:
     """
     logger.info("report_generation_started", task_id=self.request.id)
 
-    try:
-        import asyncio
-        from datetime import UTC
-        from datetime import datetime
-        from datetime import timedelta
+    import asyncio
+    from datetime import UTC
+    from datetime import datetime
+    from datetime import timedelta
 
-        from sqlmodel import func
-        from sqlmodel import select
+    from sqlmodel import func
+    from sqlmodel import select
 
-        from app.database import celery_session_factory
-        from app.models.audit_log import AuditLog
-        from app.models.file import File
-        from app.models.user import User
+    from app.database import celery_session_factory
+    from app.models.audit_log import AuditLog
+    from app.models.file import File
+    from app.models.user import User
 
-        async def _run() -> dict[str, int]:
-            cutoff = datetime.now(UTC) - timedelta(days=1)
-            async with celery_session_factory() as session:
-                counts: dict[str, int] = {}
-                for label, model in (
-                    ("new_users", User),
-                    ("new_files", File),
-                    ("audit_events", AuditLog),
-                ):
-                    result = await session.execute(
-                        select(func.count())
-                        .select_from(model)
-                        .where(model.created_at >= cutoff)
-                    )
-                    counts[label] = result.scalar() or 0
-                return counts
+    async def _run() -> dict[str, int]:
+        cutoff = datetime.now(UTC) - timedelta(days=1)
+        async with celery_session_factory() as session:
+            counts: dict[str, int] = {}
+            for label, model in (
+                ("new_users", User),
+                ("new_files", File),
+                ("audit_events", AuditLog),
+            ):
+                result = await session.execute(
+                    select(func.count())
+                    .select_from(model)
+                    .where(model.created_at >= cutoff)
+                )
+                counts[label] = result.scalar() or 0
+            return counts
 
-        counts = asyncio.run(_run())
+    counts = asyncio.run(_run())
 
-        logger.info("report_generation_completed", task_id=self.request.id, **counts)
+    logger.info("report_generation_completed", task_id=self.request.id, **counts)
 
-        return {
-            "status": "completed",
-            "task_id": self.request.id,
-            **counts,
-        }
-
-    except Exception as e:
-        logger.error("report_generation_failed", task_id=self.request.id, error=str(e))
-        raise
+    return {
+        "status": "completed",
+        "task_id": self.request.id,
+        **counts,
+    }
 
 
 @celery_app.task(bind=True, name="app.tasks.cleanup.purge_outbox")
@@ -213,39 +193,34 @@ def purge_outbox(self, retention_days: int = 7) -> dict:
         retention_days=retention_days,
     )
 
-    try:
-        import asyncio
-        from datetime import UTC
-        from datetime import datetime
-        from datetime import timedelta
+    import asyncio
+    from datetime import UTC
+    from datetime import datetime
+    from datetime import timedelta
 
-        from app.database import celery_session_factory
-        from app.models.outbox import Outbox
+    from app.database import celery_session_factory
+    from app.models.outbox import Outbox
 
-        chunk_size = 10_000
+    chunk_size = 10_000
 
-        async def _run() -> int:
-            before = datetime.now(UTC) - timedelta(days=retention_days)
-            total = 0
-            async with celery_session_factory() as session:
-                outbox = Outbox(session)
-                while True:
-                    count = await outbox.purge_published(before, limit=chunk_size)
-                    await session.commit()
-                    total += count
-                    if count < chunk_size:
-                        return total
+    async def _run() -> int:
+        before = datetime.now(UTC) - timedelta(days=retention_days)
+        total = 0
+        async with celery_session_factory() as session:
+            outbox = Outbox(session)
+            while True:
+                count = await outbox.purge_published(before, limit=chunk_size)
+                await session.commit()
+                total += count
+                if count < chunk_size:
+                    return total
 
-        count = asyncio.run(_run())
+    count = asyncio.run(_run())
 
-        logger.info("outbox_purge_completed", task_id=self.request.id, count=count)
+    logger.info("outbox_purge_completed", task_id=self.request.id, count=count)
 
-        return {
-            "status": "completed",
-            "purged_count": count,
-            "task_id": self.request.id,
-        }
-
-    except Exception as e:
-        logger.error("outbox_purge_failed", task_id=self.request.id, error=str(e))
-        raise
+    return {
+        "status": "completed",
+        "purged_count": count,
+        "task_id": self.request.id,
+    }

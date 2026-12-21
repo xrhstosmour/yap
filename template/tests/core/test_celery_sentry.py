@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from collections.abc import Callable
 from collections.abc import Iterator
+from typing import NoReturn
+from unittest.mock import MagicMock
 
 import pytest
 import sentry_sdk
 import structlog
 from celery import Celery
+from celery import Task
 from celery.signals import beat_init
 from celery.signals import celeryd_init
 from celery.signals import setup_logging
@@ -22,6 +26,17 @@ from sentry_sdk.integrations.celery import CeleryIntegration
 import app.celery_app
 from app.core.logging import get_logger
 from app.core.settings import settings
+
+# tests/core/test_celery_app.py can leave bare MagicMock stubs for the task
+# modules in sys.modules, see tests/tasks/test_cleanup.py.
+for _module in ("cache", "cleanup", "email", "outbox"):
+    if isinstance(sys.modules.get(f"app.tasks.{_module}"), MagicMock):
+        del sys.modules[f"app.tasks.{_module}"]
+
+from app.tasks import cache  # noqa: E402
+from app.tasks import cleanup  # noqa: E402
+from app.tasks import email  # noqa: E402
+from app.tasks import outbox  # noqa: E402
 
 DSN = "https://public@sentry.example.com/1"
 CUSTOMER_EMAIL = "task-person@example.com"
@@ -41,13 +56,18 @@ def export_customer(recipient: str, origin: str) -> None:
 
 
 @pytest.fixture(autouse=True)
-def ignored_loggers(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the loggers a started worker ignores from outliving the test."""
-    monkeypatch.setattr(
-        sentry_logging,
-        "_IGNORED_LOGGERS_EVENTS",
-        set(sentry_logging._IGNORED_LOGGERS_EVENTS),
-    )
+def ignored_loggers() -> Iterator[None]:
+    """Keep the `celery` logger a started worker ignores from outliving the test.
+
+    The loggers Sentry's Celery integration ignores stay ignored, since Sentry
+    ignores them once per process, as a worker's integration is set up, and a
+    later test would otherwise get Celery's own line about a failed task as a
+    second event.
+    """
+    ignored = "celery" in sentry_logging._IGNORED_LOGGERS_EVENTS
+    yield
+    if not ignored:
+        sentry_logging._IGNORED_LOGGERS_EVENTS.discard("celery")
 
 
 @pytest.fixture
@@ -104,6 +124,80 @@ def test_failed_task_reports_its_exception_once_without_its_arguments(
         False,
         False,
     )
+
+
+def _refuse_connection(*args: object, **kwargs: object) -> NoReturn:
+    """Fails the way a database, cache or mail server that is down does."""
+    raise ConnectionError("the service refused the connection")
+
+
+DATABASE = "app.database.celery_session_factory"
+CACHE = "app.tasks.cache.get_cache"
+MAIL_SERVER = "smtplib.SMTP"
+
+# Each task, its arguments and the call that fails.
+FAILING_TASKS: list[tuple[Task, tuple[object, ...], str]] = [
+    (cache.warm_cache, (), CACHE),
+    (cache.clear_cache, (), CACHE),
+    (cleanup.cleanup_old_audit_logs, (), DATABASE),
+    (cleanup.cleanup_expired_api_keys, (), DATABASE),
+    (cleanup.purge_graveyard, (), DATABASE),
+    (cleanup.generate_reports, (), DATABASE),
+    (cleanup.purge_outbox, (), DATABASE),
+    (outbox.process_outbox, (), DATABASE),
+    (
+        email.send_email_task,
+        (CUSTOMER_EMAIL, "Hello", "Body"),
+        MAIL_SERVER,
+    ),
+    # A batch logs each recipient it could not send to and carries on, so only
+    # the batch call itself failing fails the task.
+    (
+        email.send_batch_emails_task,
+        ([{"email": CUSTOMER_EMAIL}], "Hello", "Body"),
+        "app.core.email.send_batch_emails",
+    ),
+    (
+        email.send_template_email_task,
+        (CUSTOMER_EMAIL, "Hello", "welcome.html"),
+        MAIL_SERVER,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("task", "arguments", "dependency"),
+    FAILING_TASKS,
+    ids=[task.__name__ for task, _, _ in FAILING_TASKS],
+)
+def test_failed_app_task_reports_only_its_exception(
+    worker_envelopes: list[Envelope],
+    monkeypatch: pytest.MonkeyPatch,
+    task: Task,
+    arguments: tuple[object, ...],
+    dependency: str,
+) -> None:
+    """A task whose database, cache or mail server is down reports its
+    exception once, with no second event for a log line about it, even when
+    the task retries first."""
+    monkeypatch.setattr(dependency, _refuse_connection)
+
+    task.apply(args=arguments)
+    sentry_sdk.flush()
+
+    events = [
+        json.loads(item.get_bytes())
+        for envelope in worker_envelopes
+        for item in envelope.items
+        if item.type == "event"
+    ]
+    assert [
+        [
+            exception["type"]
+            for exception in event.get("exception", {}).get("values", [])
+        ]
+        for event in events
+    ] == [["ConnectionError"]]
 
 
 @pytest.fixture
