@@ -41,13 +41,18 @@ def export_customer(recipient: str, origin: str) -> None:
 
 
 @pytest.fixture(autouse=True)
-def ignored_loggers(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the loggers a started worker ignores from outliving the test."""
-    monkeypatch.setattr(
-        sentry_logging,
-        "_IGNORED_LOGGERS_EVENTS",
-        set(sentry_logging._IGNORED_LOGGERS_EVENTS),
-    )
+def ignored_loggers() -> Iterator[None]:
+    """Keep the `celery` logger a started worker ignores from outliving the test.
+
+    The loggers Sentry's Celery integration ignores stay ignored, since Sentry
+    ignores them once per process, as a worker's integration is set up, and a
+    later test would otherwise get Celery's own line about a failed task as a
+    second event.
+    """
+    ignored = "celery" in sentry_logging._IGNORED_LOGGERS_EVENTS
+    yield
+    if not ignored:
+        sentry_logging._IGNORED_LOGGERS_EVENTS.discard("celery")
 
 
 @pytest.fixture
