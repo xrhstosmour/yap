@@ -17,6 +17,7 @@ from sentry_sdk.types import BreadcrumbHint
 from sentry_sdk.types import DataCollectionUserOptions
 from sentry_sdk.types import Event
 from sentry_sdk.types import Hint
+from sentry_sdk.types import SamplingContext
 
 from app.core.settings import settings
 
@@ -68,6 +69,17 @@ SENTRY_DATA_COLLECTION: DataCollectionUserOptions = {
     "queues": False,
     "stack_frame_variables": False,
 }
+
+# The outbox poll runs every 10 seconds and Docker's health check calls
+# `/ready` every 30, about 8,600 and 2,900 traces a day that show nothing new.
+# A failure in them still reaches Sentry as an event, which tracing does not
+# decide.
+UNTRACED_TASKS = frozenset({"app.tasks.outbox.process_outbox"})
+UNTRACED_PATHS = frozenset(
+    f"{settings.API_V1_STR}/{probe}" for probe in ("live", "ready", "health")
+)
+# The tasks the outbox poll sends carry the poll's trace, which is never sampled.
+EVENT_TASK_PREFIX = "app.events."
 
 
 def _scrub_sensitive_data(data: Any) -> Any:  # noqa: ANN401
@@ -156,6 +168,30 @@ def _before_breadcrumb(crumb: Breadcrumb, hint: BreadcrumbHint) -> Breadcrumb | 
     return crumb
 
 
+def _traces_sampler(sampling_context: SamplingContext) -> float:
+    """Decide whether a request or a task is traced.
+
+    With a sampler set, Sentry no longer follows the caller's decision on its
+    own, so this keeps the rule `traces_sample_rate` 1.0 had: trace it, unless
+    the caller dropped its trace.
+
+    Args:
+        sampling_context: The request's ASGI scope or the task's Celery job,
+            and whether the caller sampled the trace.
+
+    Returns:
+        The sample rate, 0.0 to drop the trace.
+    """
+    task = sampling_context.get("celery_job", {}).get("task")
+    path = sampling_context.get("asgi_scope", {}).get("path")
+    if task in UNTRACED_TASKS or path in UNTRACED_PATHS:
+        return 0.0
+    if isinstance(task, str) and task.startswith(EVENT_TASK_PREFIX):
+        return 1.0
+    parent_sampled = sampling_context.get("parent_sampled")
+    return 1.0 if parent_sampled is None else float(parent_sampled)
+
+
 def _sentry_options(dsn: str) -> dict[str, Any]:
     """Build the `sentry_sdk.init` options for a DSN.
 
@@ -168,7 +204,7 @@ def _sentry_options(dsn: str) -> dict[str, Any]:
     return {
         "dsn": dsn,
         "release": settings.RELEASE,
-        "traces_sample_rate": 1.0,
+        "traces_sampler": _traces_sampler,
         "data_collection": SENTRY_DATA_COLLECTION,
         "before_send": _before_send,
         "before_breadcrumb": _before_breadcrumb,

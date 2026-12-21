@@ -106,6 +106,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stop tracing the outbox poll and the health probes, which sent Sentry about 8,600 and 2,900 traces a day with nothing new in them, while a failure in either still reaches Sentry as an event
 - Stop the cache, cleanup, email and outbox tasks logging an error before they re-raise it, which reported each failed task to Sentry a second time, or once more per try for an email task that retries
 - Group a logged error in Sentry by its logger and event name, where grouping by the whole JSON line, whose timestamp and correlation ID change on every line, could split repeats of one error into many issues
 - Turn `MINIMUM_AGE` off in the tests unless a test sets it, where a value in a local `.env` refused the registration in every test that signs somebody up while CI passed
