@@ -41,6 +41,8 @@ from app.tasks import outbox  # noqa: E402
 DSN = "https://public@sentry.example.com/1"
 CUSTOMER_EMAIL = "task-person@example.com"
 CUSTOMER_ADDRESS = "203.0.113.41"
+# A caller's trace header with its sampled flag off.
+DROPPED_TRACE = "771a43a4192642f0b136d5159a501700-1234567890abcdef-0"
 
 # A separate app, so the test task stays out of the real app's registry. The
 # worker's signal receivers listen to every app.
@@ -53,6 +55,22 @@ tasks = Celery("sentry-tests", set_as_current=False)
 def export_customer(recipient: str, origin: str) -> None:
     """Fails the way a task does when the service it calls refuses it."""
     raise RuntimeError("export service refused the request")
+
+
+@tasks.task(name=app.celery_app.celery_app.conf.beat_schedule["process-outbox"]["task"])
+def poll_outbox() -> None:
+    """Fails the way the outbox poll beat sends does when its database is down."""
+    raise ConnectionError("the database refused the connection")
+
+
+@tasks.task(name="app.events.order_shipped")
+def order_shipped() -> None:
+    """Handles an event the outbox poll sends."""
+
+
+@tasks.task(name="tests.export_report")
+def export_report() -> None:
+    """Exports a report."""
 
 
 @pytest.fixture(autouse=True)
@@ -198,6 +216,63 @@ def test_failed_app_task_reports_only_its_exception(
         ]
         for event in events
     ] == [["ConnectionError"]]
+
+
+def _traces(envelopes: list[Envelope]) -> int:
+    """Count the traces Sentry sent, each a root span."""
+    return sum(
+        span["is_segment"]
+        for envelope in envelopes
+        for item in envelope.items
+        if item.type == "span"
+        for span in json.loads(item.get_bytes())["items"]
+    )
+
+
+def test_outbox_poll_is_not_traced_but_its_failure_is_reported(
+    worker_envelopes: list[Envelope],
+) -> None:
+    """The outbox poll, which runs every 10 seconds, sends no trace, and a failed
+    poll still reports its exception."""
+    poll_outbox.apply()
+    sentry_sdk.flush()
+
+    exceptions = [
+        exception["type"]
+        for envelope in worker_envelopes
+        for item in envelope.items
+        if item.type == "event"
+        for exception in json.loads(item.get_bytes())
+        .get("exception", {})
+        .get("values", [])
+    ]
+    assert (_traces(worker_envelopes), "ConnectionError" in exceptions) == (
+        0,
+        True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("task", "headers", "traced"),
+    [
+        (export_report, {}, 1),
+        (export_report, {"sentry-trace": DROPPED_TRACE}, 0),
+        (order_shipped, {"sentry-trace": DROPPED_TRACE}, 1),
+    ],
+    ids=["task", "task-the-caller-dropped", "event-the-outbox-poll-sent"],
+)
+def test_task_is_traced_unless_its_caller_dropped_the_trace(
+    worker_envelopes: list[Envelope],
+    task: Task,
+    headers: dict[str, str],
+    traced: int,
+) -> None:
+    """A task is traced unless its caller dropped the trace, except an event the
+    outbox poll sends, since the poll drops every trace of its own."""
+    task.apply(headers=headers)
+    sentry_sdk.flush()
+
+    assert _traces(worker_envelopes) == traced
 
 
 @pytest.fixture
