@@ -106,6 +106,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Log from INFO up, as JSON, when `setup_logging()` gets an unknown level, where the warning about it left Python's default handler in place, so INFO lines were dropped and every other line printed to stderr behind a plain-text prefix
 - Log an additional database the app cannot reach at startup as a warning, as `init_db()` documents, where it logged an error that sent Sentry an event on every start until that database was provisioned
 - Report a main database that is down as the app starts to Sentry once, with the exception and its stack trace, where it sent two events with neither
 - Print the lines `Celery` and other libraries log as JSON in staging and production, with the fields of the app's own lines, where they printed as plain text and a traceback spread over many lines
