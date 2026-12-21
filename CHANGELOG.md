@@ -106,6 +106,8 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Start Sentry in the `Celery` worker and beat, which reported nothing, so a failed task reports its exception with its stack trace and without its arguments, and keep the generic `task_failed_permanently` line from reporting it a second time
+- Set up the app's logging in the `Celery` worker and beat, whose lines skipped the standard library, printed as console text in production and never reached Sentry
 - Type the `redis` 8 replies and the values `mypy` 2.5 reads as `Any`, which failed the `mypy` step of a new project's CI
 - Add the four `webauthn_credentials` indexes its model declares, whose absence failed the `alembic check` step of every new project's CI, and run `alembic check` in the test suite so a missing index fails the template's own CI
 - Test the migration that rehashes `users.email_hash`, against rows in one case, a pair of one mailbox and a lowercase row that already holds the hash

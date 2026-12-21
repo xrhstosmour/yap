@@ -6,15 +6,22 @@ and defines common background tasks.
 
 from __future__ import annotations
 
+import logging
 import ssl
 from typing import Any
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import beat_init
+from celery.signals import celeryd_init
+from celery.signals import setup_logging as celery_setup_logging
 from celery.signals import task_failure
 from celery.signals import worker_shutdown
+from sentry_sdk.integrations.logging import ignore_logger_for_events
 
 from app.core.logging import get_logger
+from app.core.logging import setup_logging
+from app.core.sentry import init_sentry
 from app.core.settings import settings
 
 logger = get_logger("celery")
@@ -115,6 +122,29 @@ celery_app.conf.task_routes = {
     "app.tasks.cleanup.*": {"queue": "cleanup"},
     "app.tasks.outbox.*": {"queue": "events"},
 }
+
+
+# Without a receiver here, Celery configures the root logger itself and
+# `structlog` keeps its default `PrintLogger`, so worker and beat lines skip the
+# standard library, print as console text in production, and never reach
+# Sentry. With one, Celery also leaves `sys.stdout` alone.
+@celery_setup_logging.connect
+def _on_setup_logging(loglevel: int, **signal_kwargs: object) -> None:
+    setup_logging(logging.getLevelName(loglevel))
+
+
+# Sentry starts when the worker or beat starts, not when this module is
+# imported, since the API imports it to send tasks and starts Sentry itself.
+# The worker sends `celeryd_init` before it forks its pool, so every child
+# process inherits the client.
+@celeryd_init.connect
+@beat_init.connect
+def _on_process_start(**signal_kwargs: object) -> None:
+    init_sentry()
+    # Sentry's Celery integration sends each failed task's exception as an
+    # event, so the `task_failed_permanently` line opening an issue as well
+    # would report every failure twice.
+    ignore_logger_for_events("celery")
 
 
 # Log task failures with full context for monitoring.
