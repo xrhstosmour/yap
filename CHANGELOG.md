@@ -106,6 +106,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Group a logged error in Sentry by its logger and event name, where grouping by the whole JSON line, whose timestamp and correlation ID change on every line, could split repeats of one error into many issues
 - Turn `MINIMUM_AGE` off in the tests unless a test sets it, where a value in a local `.env` refused the registration in every test that signs somebody up while CI passed
 - Start Sentry in the `Celery` worker and beat, which reported nothing, so a failed task reports its exception with its stack trace and without its arguments, and keep the generic `task_failed_permanently` line from reporting it a second time
 - Set up the app's logging in the `Celery` worker and beat, whose lines skipped the standard library, printed as console text in production and never reached Sentry
