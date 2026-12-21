@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import logging
+from collections.abc import Callable
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+import sentry_sdk
+from sentry_sdk.envelope import Envelope
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # init_db
@@ -576,6 +581,46 @@ class TestLifespan:
         mock_close.assert_awaited_once()
         mock_redis_close.assert_awaited_once()
 
+    @pytest.mark.anyio
+    @pytest.mark.usefixtures("production_logging")
+    async def test_database_down_at_startup_reports_one_error_with_its_stack_trace(
+        self, start_sentry: Callable[..., list[Envelope]]
+    ) -> None:
+        """A main database that refuses the app as it starts sends Sentry one
+        error, which carries the exception and its stack trace."""
+        envelopes = start_sentry()
+        refused = ConnectionError("the database refused the connection")
+        engine = MagicMock()
+        engine.connect.side_effect = refused
+
+        with (
+            patch("app.database.async_engine", engine),
+            patch("app.database.additional_async_engine", None),
+            patch("app.main.read_ceiling", new_callable=AsyncMock, side_effect=refused),
+            patch("app.main.init_redis", new_callable=AsyncMock),
+            patch("app.main.start_broadcast_relay", new_callable=AsyncMock),
+            patch("app.main.stop_broadcast_relay", new_callable=AsyncMock),
+            patch("app.main.close_db", new_callable=AsyncMock),
+            patch("app.main.close_redis", new_callable=AsyncMock),
+        ):
+            async with lifespan(MagicMock()):
+                pass
+        sentry_sdk.flush()
+
+        events = [
+            json.loads(item.get_bytes())
+            for envelope in envelopes
+            for item in envelope.items
+            if item.type == "event"
+        ]
+        assert [
+            [
+                (exception["type"], "stacktrace" in exception)
+                for exception in event.get("exception", {}).get("values", [])
+            ]
+            for event in events
+        ] == [[("ConnectionError", True)]]
+
 
 # Multi-database engine routing
 # -----------------------------
@@ -722,10 +767,17 @@ class TestInitDatabaseMultiEngine:
         additional_conn.execute.assert_awaited_once()
 
     @pytest.mark.anyio
-    async def test_init_db_additional_failure_non_fatal(self) -> None:
-        """init_db does not raise when the additional engine fails to connect."""
+    @pytest.mark.usefixtures("production_logging")
+    async def test_an_unreachable_additional_database_warns_and_startup_goes_on(
+        self,
+        start_sentry: Callable[..., list[Envelope]],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """An additional database that is not provisioned yet lets the app start,
+        with a warning that sends Sentry no event."""
         from app.database import init_db
 
+        envelopes = start_sentry()
         main_conn = AsyncMock()
         main_ctx = MagicMock()
         main_ctx.__aenter__ = AsyncMock(return_value=main_conn)
@@ -741,9 +793,16 @@ class TestInitDatabaseMultiEngine:
             patch("app.database.additional_async_engine", mock_additional),
         ):
             await init_db()
+        sentry_sdk.flush()
 
-        mock_main.connect.assert_called_once()
-        mock_additional.connect.assert_called_once()
+        assert (
+            [
+                record.levelname
+                for record in caplog.records
+                if record.name == "database" and record.levelno > logging.INFO
+            ],
+            [item.type for envelope in envelopes for item in envelope.items],
+        ) == (["WARNING"], [])
 
     @pytest.mark.anyio
     async def test_init_db_main_failure_is_fatal(self) -> None:

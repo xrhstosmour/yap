@@ -84,8 +84,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         await init_db()
         logger.info("database_initialized")
-    except Exception as e:
-        logger.error("database_init_failed", error=str(e))
+    except Exception:
+        logger.exception("database_init_failed")
 
     # Refuse to start when the pool can ask for more connections than the
     # server will grant. A database that cannot be reached is a different

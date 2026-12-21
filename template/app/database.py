@@ -268,9 +268,6 @@ async def init_db() -> None:
     Only the main database connection failure is fatal; additional
     database failures are logged as warnings so startup succeeds
     when the additional database has not been provisioned yet.
-
-    Note:
-        In production, use Alembic migrations instead of create_all.
     """
     logger.info("database_initializing", url=settings.POSTGRESQL_SERVER)
 
@@ -286,9 +283,11 @@ async def init_db() -> None:
                 "database_connected", label=label, url=settings.POSTGRESQL_SERVER
             )
         except Exception as e:
-            logger.error("database_connection_failed", label=label, error=str(e))
+            # The app's startup logs a main database failure with its stack
+            # trace, and a line here would send Sentry a second event for it.
             if label == "main":
                 raise
+            logger.warning("database_connection_failed", label=label, error=str(e))
 
 
 async def close_db() -> None:
