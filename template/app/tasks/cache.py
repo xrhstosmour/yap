@@ -23,21 +23,16 @@ def warm_cache(self) -> dict:
     """
     logger.info("cache_warm_started", task_id=self.request.id)
 
-    try:
-        import asyncio
+    import asyncio
 
-        asyncio.run(_warm_cache_async())
+    asyncio.run(_warm_cache_async())
 
-        logger.info("cache_warm_completed", task_id=self.request.id)
+    logger.info("cache_warm_completed", task_id=self.request.id)
 
-        return {
-            "status": "completed",
-            "task_id": self.request.id,
-        }
-
-    except Exception as e:
-        logger.error("cache_warm_failed", task_id=self.request.id, error=str(e))
-        raise
+    return {
+        "status": "completed",
+        "task_id": self.request.id,
+    }
 
 
 async def _warm_cache_async() -> None:
@@ -62,22 +57,17 @@ def clear_cache(self, pattern: str = "*") -> dict:
     """
     logger.info("cache_clear_started", task_id=self.request.id, pattern=pattern)
 
-    try:
-        import asyncio
+    import asyncio
 
-        asyncio.run(_clear_cache_async(pattern))
+    asyncio.run(_clear_cache_async(pattern))
 
-        logger.info("cache_clear_completed", task_id=self.request.id)
+    logger.info("cache_clear_completed", task_id=self.request.id)
 
-        return {
-            "status": "completed",
-            "pattern": pattern,
-            "task_id": self.request.id,
-        }
-
-    except Exception as e:
-        logger.error("cache_clear_failed", task_id=self.request.id, error=str(e))
-        raise
+    return {
+        "status": "completed",
+        "pattern": pattern,
+        "task_id": self.request.id,
+    }
 
 
 async def _clear_cache_async(pattern: str) -> None:

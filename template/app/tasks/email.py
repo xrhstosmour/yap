@@ -50,29 +50,20 @@ def send_email_task(
 
     from app.core.email import send_email
 
-    try:
-        asyncio.run(
-            send_email(
-                to_email=to_email,
-                subject=subject,
-                body=body,
-                html=html,
-                settings=settings,
-            )
+    asyncio.run(
+        send_email(
+            to_email=to_email,
+            subject=subject,
+            body=body,
+            html=html,
+            settings=settings,
         )
+    )
 
-        return {
-            "status": "sent",
-            "recipients": to_email if isinstance(to_email, list) else [to_email],
-        }
-
-    except Exception as e:
-        # Retrying is handled declaratively by `autoretry_for` above; a
-        # manual `self.retry(exc=e)` here duplicated that mechanism and
-        # raced it. Logging is kept, then the exception is re-raised so
-        # Celery's own retry machinery takes over.
-        logger.error("email_task_failed", error=str(e))
-        raise
+    return {
+        "status": "sent",
+        "recipients": to_email if isinstance(to_email, list) else [to_email],
+    }
 
 
 @celery_app.task(
@@ -109,23 +100,17 @@ def send_batch_emails_task(
 
     from app.core.email import send_batch_emails
 
-    try:
-        result = asyncio.run(
-            send_batch_emails(
-                recipients=recipients,
-                subject=subject,
-                body=body,
-                html=html,
-                settings=settings,
-            )
+    result = asyncio.run(
+        send_batch_emails(
+            recipients=recipients,
+            subject=subject,
+            body=body,
+            html=html,
+            settings=settings,
         )
+    )
 
-        return result
-
-    except Exception as e:
-        # See send_email_task: retry is handled by `autoretry_for` alone.
-        logger.error("batch_email_task_failed", error=str(e))
-        raise
+    return result
 
 
 @celery_app.task(
@@ -161,23 +146,17 @@ def send_template_email_task(
 
     from app.core.email import send_email_from_template
 
-    try:
-        asyncio.run(
-            send_email_from_template(
-                to_email=to_email,
-                subject=subject,
-                template_name=template_name,
-                context=context or {},
-                settings=settings,
-            )
+    asyncio.run(
+        send_email_from_template(
+            to_email=to_email,
+            subject=subject,
+            template_name=template_name,
+            context=context or {},
+            settings=settings,
         )
+    )
 
-        return {"status": "sent", "to_email": to_email, "template": template_name}
-
-    except Exception as e:
-        # See send_email_task: retry is handled by `autoretry_for` alone.
-        logger.error("template_email_failed", error=str(e))
-        raise
+    return {"status": "sent", "to_email": to_email, "template": template_name}
 
 
 @celery_app.task(
