@@ -89,8 +89,6 @@ def rename_event_key(
     """
     if "event" in event_dict:
         event_dict["message"] = event_dict.pop("event")
-    elif "_record" in event_dict:
-        event_dict["message"] = event_dict.pop("_record").get("msg", "")
     return event_dict
 
 
