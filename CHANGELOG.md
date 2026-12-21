@@ -106,6 +106,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Add `--seed` to `deploy.sh`, creating the system tenant and the first superuser on a first deploy, where a server came up with neither and nobody could sign in to `/admin`
 - Read dates in UTC on every database connection, where a server or role set to another time zone grouped a late evening row into the next day
 - Keep the loggers of a process that runs the migrations, where Alembic switched off every one made before it, so the test suite failed on its log lines depending on the order it ran in
 - Dump the database and apply the migrations in `deploy.sh` before the new containers start, where a deploy never ran them and started new code on the old schema

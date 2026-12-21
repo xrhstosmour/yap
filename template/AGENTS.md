@@ -154,7 +154,7 @@ Deploy from your own machine:
 
 ```bash
 cp .env.example .env.production   # fill in production values, never commit it
-./scripts/deploy.sh deploy@203.0.113.10 api.example.com -p 2222 -i ~/.ssh/app_deploy
+./scripts/deploy.sh deploy@203.0.113.10 api.example.com -p 2222 -i ~/.ssh/app_deploy --seed
 ```
 
 It refuses placeholder or development settings, copies the project to
@@ -168,6 +168,11 @@ With a domain, `Traefik` gets a `Let's Encrypt` certificate, point its
 DNS at the server first. With an IP address it runs on a self-signed
 certificate, for trying a server out only. Run it again to deploy a new
 version, issued certificates and the settings on the server are kept.
+
+Pass `--seed` on the first deploy only. It creates the system tenant and
+the `FIRST_SUPERUSER_*` account, and the `Metabase` role when its password is
+set. Every later deploy leaves accounts alone, so a superuser removed on
+purpose stays removed.
 
 Day two, from the same machine, with the same `user@host`, `-p` and `-i`:
 
@@ -199,9 +204,9 @@ It adds `.github/workflows/deploy.yml`, which runs `deploy.sh` in a
 (`user@host`), `DEPLOY_DOMAIN`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` (the
 server's line from `ssh-keyscan`) and `ENV_PRODUCTION` (the contents of
 `.env.production`) on it, and `DEPLOY_PORT` as a variable if SSH is not on
-22. Run the first deploy by hand, it creates the dashboard login and
-certificates, which later deploys from the workflow leave where the server
-keeps them. The job runs for `main` only, also when started by hand, and the
+22. Run the first deploy by hand with `--seed`, it creates the first
+superuser, the dashboard login and certificates, which later deploys from the
+workflow leave where the server keeps them. The job runs for `main` only, also when started by hand, and the
 environment should allow deployments from `main` only too. Add required
 reviewers to the environment to gate every deploy. When the project is nested
 in a larger repository, its environment is `<folder>-production` and its

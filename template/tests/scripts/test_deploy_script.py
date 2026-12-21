@@ -74,12 +74,13 @@ cd "$SERVER" && exec bash -c "$*"
 
 
 def _deploy_to_a_stubbed_server(
-    project: Path, failing: str = "nothing"
+    project: Path, *options: str, failing: str = "nothing"
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """Deploy to a directory that stands in for the server.
 
     Args:
         project: The project directory holding the script.
+        *options: Passed to the script after the target and the address.
         failing: Part of the `docker` command that fails, or `backup`.
 
     Returns:
@@ -113,6 +114,7 @@ def _deploy_to_a_stubbed_server(
             str(project / "scripts" / "deploy.sh"),
             "deploy@server.example",
             "api.example.com",
+            *options,
         ],
         capture_output=True,
         text=True,
@@ -149,12 +151,42 @@ class TestDatabaseOnDeploy:
         self, project: Path, failing: str
     ) -> None:
         """Without a dump nothing is migrated, without the schema nothing starts."""
-        result, calls = _deploy_to_a_stubbed_server(project, failing)
+        result, calls = _deploy_to_a_stubbed_server(project, failing=failing)
         assert result.returncode != 0
         assert failing in calls
         assert "up -d --remove-orphans" not in calls
         if failing == "backup":
             assert "alembic" not in calls
+
+
+class TestFirstDeploy:
+    """The system tenant and the first superuser are created when asked for."""
+
+    def test_seeding_runs_between_the_migrations_and_the_release(
+        self, project: Path
+    ) -> None:
+        """The tables exist by then, and the first request finds a tenant."""
+        result, calls = _deploy_to_a_stubbed_server(project, "--seed")
+        assert result.returncode == 0, result.stderr
+        migrate = calls.index("alembic upgrade head")
+        seed = calls.index("python -m app.initial_data")
+        start = calls.index("up -d --remove-orphans")
+        assert migrate < seed < start
+
+    def test_an_ordinary_deploy_never_touches_accounts(self, project: Path) -> None:
+        """A superuser somebody removed does not come back with a release."""
+        result, calls = _deploy_to_a_stubbed_server(project)
+        assert result.returncode == 0, result.stderr
+        assert "app.initial_data" not in calls
+
+    def test_a_failed_seed_starts_nothing(self, project: Path) -> None:
+        """A server without its tenant would come up healthy and broken."""
+        result, calls = _deploy_to_a_stubbed_server(
+            project, "--seed", failing="app.initial_data"
+        )
+        assert result.returncode != 0
+        assert "app.initial_data" in calls
+        assert "up -d --remove-orphans" not in calls
 
 
 class TestDeployScript:

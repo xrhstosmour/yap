@@ -129,7 +129,8 @@ You need:
 # Run every gate CI runs.
 ./scripts/verify.sh
 
-# Deploy to a server, with production settings in .env.production.
+# Deploy to a server, with production settings in .env.production. The first
+# deploy adds --seed, for the system tenant and the first superuser.
 ./scripts/deploy.sh deploy@203.0.113.10 api.example.com
 
 # Go back to the previous release on the server, or list what it keeps.
