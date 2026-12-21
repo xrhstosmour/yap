@@ -11,6 +11,7 @@ from httpx import ASGITransport
 from httpx import AsyncClient
 
 from app.core import SYSTEM_TENANT_ID
+from app.core.probes import PROBE_PATHS
 from app.core.settings import settings
 from app.main import app
 from app.models.user import User
@@ -35,6 +36,13 @@ async def async_client() -> Generator[AsyncClient, Any]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+
+
+@pytest.mark.parametrize("path", sorted(PROBE_PATHS))
+def test_every_probe_path_is_a_route_of_the_app(client: TestClient, path: str) -> None:
+    """Sentry and the rate limit skip only the listed probe paths, so a probe
+    renamed in its route alone would be traced and rate limited."""
+    assert client.get(path).status_code not in (404, 405)
 
 
 def test_liveness_check(client) -> None:
