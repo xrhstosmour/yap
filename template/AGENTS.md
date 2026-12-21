@@ -175,6 +175,11 @@ the `FIRST_SUPERUSER_*` account, and the `Metabase` role when its password is
 set. Every later deploy leaves accounts alone, so a superuser removed on
 purpose stays removed.
 
+The old containers serve on the new schema until the new ones are up, and
+after a rollback, so a migration has to work with the release before it. Add
+a column or table in one release, and drop or rename one only in the release
+after the code stopped using it.
+
 Day two, from the same machine, with the same `user@host`, `-p` and `-i`:
 
 - `rollback.sh` runs the images of an earlier release again, the previous one
