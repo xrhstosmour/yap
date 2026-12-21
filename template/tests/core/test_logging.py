@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import Iterator
 from unittest.mock import patch
+
+import pytest
+import structlog
 
 from app.core.logging import add_correlation_id
 from app.core.logging import get_logger
 from app.core.logging import rename_event_key
 from app.core.logging import setup_logging
+from app.core.settings import settings
 
 
 class TestGetLogger:
@@ -156,3 +162,55 @@ class TestLoggingIsConfiguredBeforeAnythingLogs:
             "lifespan logs before setup_logging(), so that line bypasses the "
             "configured renderer"
         )
+
+
+@pytest.fixture
+def production_process(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Start logging as a production worker or API process does."""
+    saved = structlog.get_config()
+    level = logging.root.level
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    yield
+    logging.root.setLevel(level)
+    structlog.configure(**saved)
+
+
+@pytest.mark.usefixtures("production_process")
+def test_a_line_celery_logs_prints_as_json_like_the_apps_own(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """In production a line Celery or another library logs is one JSON object
+    with the fields of the app's lines, its exception included, and an app line
+    prints once, as `structlog` rendered it."""
+    # A process starts with no handler on the root logger. Under pytest it has
+    # pytest's own, added after the fixtures run, and `logging.basicConfig()`
+    # adds none while any is there.
+    monkeypatch.setattr(logging.root, "handlers", [])
+    setup_logging("INFO")
+
+    try:
+        raise ConnectionError("the broker refused the connection")
+    except ConnectionError:
+        logging.getLogger("celery.worker.consumer").error(
+            "consumer: Cannot connect to %s", "redis://broker", exc_info=True
+        )
+    get_logger("app.tasks.export").error("export_failed", job_id="job-1")
+
+    celery_line, app_line = [
+        json.loads(line) for line in capsys.readouterr().out.splitlines()
+    ]
+    assert (
+        {key: celery_line.get(key) for key in ("message", "logger", "level")},
+        {"service", "timestamp", "correlation_id"} <= celery_line.keys(),
+        "ConnectionError: the broker refused" in celery_line.get("exception", ""),
+        (app_line["message"], app_line["job_id"]),
+    ) == (
+        {
+            "message": "consumer: Cannot connect to redis://broker",
+            "logger": "celery.worker.consumer",
+            "level": "error",
+        },
+        True,
+        True,
+        ("export_failed", "job-1"),
+    )
