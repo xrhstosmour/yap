@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -766,10 +767,17 @@ class TestInitDatabaseMultiEngine:
         additional_conn.execute.assert_awaited_once()
 
     @pytest.mark.anyio
-    async def test_init_db_additional_failure_non_fatal(self) -> None:
-        """init_db does not raise when the additional engine fails to connect."""
+    @pytest.mark.usefixtures("production_logging")
+    async def test_an_unreachable_additional_database_warns_and_startup_goes_on(
+        self,
+        start_sentry: Callable[..., list[Envelope]],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """An additional database that is not provisioned yet lets the app start,
+        with a warning that sends Sentry no event."""
         from app.database import init_db
 
+        envelopes = start_sentry()
         main_conn = AsyncMock()
         main_ctx = MagicMock()
         main_ctx.__aenter__ = AsyncMock(return_value=main_conn)
@@ -785,9 +793,16 @@ class TestInitDatabaseMultiEngine:
             patch("app.database.additional_async_engine", mock_additional),
         ):
             await init_db()
+        sentry_sdk.flush()
 
-        mock_main.connect.assert_called_once()
-        mock_additional.connect.assert_called_once()
+        assert (
+            [
+                record.levelname
+                for record in caplog.records
+                if record.name == "database" and record.levelno > logging.INFO
+            ],
+            [item.type for envelope in envelopes for item in envelope.items],
+        ) == (["WARNING"], [])
 
     @pytest.mark.anyio
     async def test_init_db_main_failure_is_fatal(self) -> None:
