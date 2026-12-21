@@ -4,10 +4,12 @@ set -euo pipefail
 # ─── Database backup script ──────────────────────────────────────────────────
 # Usage: ./scripts/backup.sh
 # Supports: PostgreSQL via pg_dump (docker) or pg_dump (local)
+# Dumps the main database, then the additional one when it is configured.
 #
 # Environment variables (from .env):
 #   POSTGRESQL_SERVER, POSTGRESQL_PORT, POSTGRESQL_USER, POSTGRESQL_DATABASE
 #   POSTGRESQL_PASSWORD (required)
+#   POSTGRESQL_ADDITIONAL_DATABASE (optional)
 #   BACKUP_DIRECTORY (default: ./backups)
 #   BACKUP_RETENTION_DAYS (default: 30)
 #
@@ -57,6 +59,7 @@ DATABASE_PORT="${POSTGRESQL_PORT:-$(read_env_scalar POSTGRESQL_PORT "$ENVIRONMEN
 DATABASE_USER="${POSTGRESQL_USER:-$(read_env_scalar POSTGRESQL_USER "$ENVIRONMENT_FILE" postgresql)}"
 DATABASE_PASSWORD="${POSTGRESQL_PASSWORD:-$(read_env_scalar POSTGRESQL_PASSWORD "$ENVIRONMENT_FILE")}"
 DATABASE_NAME="${POSTGRESQL_DATABASE:-$(read_env_scalar POSTGRESQL_DATABASE "$ENVIRONMENT_FILE" postgresql)}"
+ADDITIONAL_DATABASE="${POSTGRESQL_ADDITIONAL_DATABASE:-$(read_env_scalar POSTGRESQL_ADDITIONAL_DATABASE "$ENVIRONMENT_FILE")}"
 
 # Read after .env, not before it. Set earlier, `mkdir` ran against the
 # default while everything downstream used whatever .env said, so a project
@@ -106,11 +109,20 @@ else
 fi
 
 # ─── Cleanup old backups ─────────────────────────────────────────────────────
+# The timestamp is matched by its exact length, or the dumps of `app_archive`
+# would count as dumps of `app`.
+DUMPS="${DATABASE_NAME}_????????_??????.sql.gz"
 info "Cleaning backups older than $RETENTION_DAYS days..."
-DELETED=$(find "$BACKUP_DIRECTORY" -name "${DATABASE_NAME}_*.sql.gz" -mtime "+$RETENTION_DAYS" -delete -print | wc -l)
+DELETED=$(find "$BACKUP_DIRECTORY" -name "$DUMPS" -mtime "+$RETENTION_DAYS" -delete -print | wc -l)
 info "Removed $DELETED old backup(s)"
 
 # ─── Summary ─────────────────────────────────────────────────────────────────
-CURRENT_COUNT=$(find "$BACKUP_DIRECTORY" -name "${DATABASE_NAME}_*.sql.gz" | wc -l)
+CURRENT_COUNT=$(find "$BACKUP_DIRECTORY" -name "$DUMPS" | wc -l)
 CURRENT_SIZE=$(du -sh "$BACKUP_DIRECTORY" 2>/dev/null | cut -f1)
 info "Backup directory: $BACKUP_DIRECTORY ($CURRENT_SIZE, $CURRENT_COUNT files)"
+
+# ─── Additional database ─────────────────────────────────────────────────────
+# The same script again under the other name, which is also what ends it there.
+if [ -n "$ADDITIONAL_DATABASE" ] && [ "$ADDITIONAL_DATABASE" != "$DATABASE_NAME" ]; then
+    POSTGRESQL_DATABASE="$ADDITIONAL_DATABASE" exec bash "$PROJECT_DIR/scripts/backup.sh"
+fi
