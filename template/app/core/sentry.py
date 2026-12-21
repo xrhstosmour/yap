@@ -92,11 +92,29 @@ def _scrub_sensitive_data(data: Any) -> Any:  # noqa: ANN401
     return data
 
 
-def _scrub_log_line(line: Any) -> Any:  # noqa: ANN401
-    """Redact known-sensitive keys from a log line.
+def _log_line_fields(line: Any) -> dict[str, Any] | None:  # noqa: ANN401
+    """Read the fields of a log line `structlog` rendered to JSON.
 
     In staging and production `structlog` renders each line to one JSON
-    string, which the key scrub sees as a plain string and cannot scrub.
+    string, which Sentry sees as a plain string.
+
+    Args:
+        line: A log line, or any other value.
+
+    Returns:
+        The line's fields, or None when it is not a JSON object.
+    """
+    if not isinstance(line, str):
+        return None
+    try:
+        fields = json.loads(line)
+    except ValueError:
+        return None
+    return fields if isinstance(fields, dict) else None
+
+
+def _scrub_log_line(line: Any) -> Any:  # noqa: ANN401
+    """Redact known-sensitive keys from a log line.
 
     Args:
         line: A log line, or any other value, which is returned unchanged.
@@ -104,25 +122,30 @@ def _scrub_log_line(line: Any) -> Any:  # noqa: ANN401
     Returns:
         The line with values under sensitive keys replaced.
     """
-    if not isinstance(line, str):
-        return line
-    try:
-        fields = json.loads(line)
-    except ValueError:
-        return line
-    if not isinstance(fields, dict):
+    fields = _log_line_fields(line)
+    if fields is None:
         return line
     return json.dumps(_scrub_sensitive_data(fields))
 
 
 def _before_send(event: Event, hint: Hint) -> Event | None:
-    """Scrub known-sensitive keys from a Sentry event before it is sent."""
+    """Scrub known-sensitive keys from a Sentry event before it is sent.
+
+    Also groups a logged error by its logger and event name.
+    """
     scrubbed: Event = _scrub_sensitive_data(event)
     log_entry = scrubbed.get("logentry")
     if log_entry:
         scrubbed["logentry"] = {
             field: _scrub_log_line(value) for field, value in log_entry.items()
         }
+        # With no stack trace, Sentry groups a logged error by its message, here
+        # the whole JSON line `structlog` renders, whose timestamp, correlation
+        # ID and other fields change from line to line, so repeats of one error
+        # could split into many issues.
+        fields = _log_line_fields(log_entry.get("message"))
+        if fields and isinstance(fields.get("message"), str):
+            scrubbed["fingerprint"] = [scrubbed.get("logger", ""), fields["message"]]
     return scrubbed
 
 
