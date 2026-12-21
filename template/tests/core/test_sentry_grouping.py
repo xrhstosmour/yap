@@ -4,26 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from collections.abc import Iterator
 
 import pytest
 import sentry_sdk
-import structlog
 from sentry_sdk.envelope import Envelope
 
 from app.core.logging import get_logger
-from app.core.logging import setup_logging
-from app.core.settings import settings
-
-
-@pytest.fixture
-def production_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Log as staging and production do, one JSON line per log call."""
-    saved = structlog.get_config()
-    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
-    setup_logging("INFO")
-    yield
-    structlog.configure(**saved)
 
 
 @pytest.mark.usefixtures("production_logging")

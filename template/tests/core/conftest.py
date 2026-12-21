@@ -8,11 +8,14 @@ from typing import Any
 
 import pytest
 import sentry_sdk
+import structlog
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.integrations import Integration
 from sentry_sdk.transport import Transport
 
+from app.core.logging import setup_logging
 from app.core.sentry import _sentry_options
+from app.core.settings import settings
 
 
 class _RecordingTransport(Transport):
@@ -48,3 +51,13 @@ def start_sentry() -> Iterator[Callable[..., list[Envelope]]]:
 
     yield start
     sentry_sdk.get_global_scope().set_client(None)
+
+
+@pytest.fixture
+def production_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Log as staging and production do, one JSON line per log call."""
+    saved = structlog.get_config()
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    setup_logging("INFO")
+    yield
+    structlog.configure(**saved)
