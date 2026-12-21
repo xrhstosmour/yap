@@ -160,8 +160,10 @@ cp .env.example .env.production   # fill in production values, never commit it
 It refuses placeholder or development settings, copies the project to
 `~/<project>` on the server without git history or local settings,
 writes `.env` there readable by the login user only, sets `APP_DOMAIN`,
-hashes the dashboard password, builds, starts, and waits for every
-container to report healthy, then for `https://<domain>/api/v1/ready`.
+hashes the dashboard password, builds, dumps the database to `backups/`,
+applies the migrations to the main database, starts, and waits for every
+container to report healthy, then for `https://<domain>/api/v1/ready`. A
+failed dump or migration stops it with the old containers still running.
 With a domain, `Traefik` gets a `Let's Encrypt` certificate, point its
 DNS at the server first. With an IP address it runs on a self-signed
 certificate, for trying a server out only. Run it again to deploy a new

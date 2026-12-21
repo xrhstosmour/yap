@@ -6,6 +6,7 @@ a placeholder secret or development settings never reaches production.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -47,6 +48,113 @@ def _deploy(project: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         cwd=project,
         timeout=30,
     )
+
+
+# Stands in for the server's `docker`. A throwaway container reads its input to
+# the end, as a real one may, so a command that leaves it open swallows the rest
+# of the deploy and the steps after it go missing here too.
+DOCKER_STUB = """#!/bin/sh
+echo "docker $*" >> "$CALLS"
+case "$*" in *" run "*) cat >/dev/null ;; esac
+case "$*" in *"$FAILING"*) exit 1 ;; esac
+"""
+
+BACKUP_STUB = """#!/bin/sh
+cat >/dev/null
+echo backup >> "$CALLS"
+[ "$FAILING" != backup ]
+"""
+
+# Runs the server's side of the deploy here, in a directory of its own. The
+# first five arguments are the port, the timeout and the target.
+SSH_STUB = """#!/bin/sh
+shift 5
+cd "$SERVER" && exec bash -c "$*"
+"""
+
+
+def _deploy_to_a_stubbed_server(
+    project: Path, failing: str = "nothing"
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    """Deploy to a directory that stands in for the server.
+
+    Args:
+        project: The project directory holding the script.
+        failing: Part of the `docker` command that fails, or `backup`.
+
+    Returns:
+        The finished process and the commands the server ran, one per line.
+    """
+    slug = re.search(r'^REMOTE_DIRECTORY="(.+)"$', DEPLOY.read_text(), re.MULTILINE)
+    assert slug is not None
+    server = project / "server"
+    remote = server / slug.group(1)
+    (remote / "scripts").mkdir(parents=True)
+    (remote / ".env").write_text(COMPLETE)
+    (remote / "scripts" / "backup.sh").write_text(BACKUP_STUB)
+    (remote / "scripts" / "releases.sh").write_text("exit 0\n")
+    (project / "docker-compose.yml").write_text("include: []\n")
+
+    programs = project / "bin"
+    programs.mkdir()
+    for name, body in {
+        "ssh": SSH_STUB,
+        "docker": DOCKER_STUB,
+        "rsync": "#!/bin/sh\n",
+        "curl": "#!/bin/sh\n",
+    }.items():
+        (programs / name).write_text(body)
+        (programs / name).chmod(0o755)
+
+    calls = project / "calls"
+    result = subprocess.run(
+        [
+            "bash",
+            str(project / "scripts" / "deploy.sh"),
+            "deploy@server.example",
+            "api.example.com",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=project,
+        timeout=30,
+        env={
+            **os.environ,
+            "PATH": f"{programs}:{os.environ['PATH']}",
+            "SERVER": str(server),
+            "CALLS": str(calls),
+            "FAILING": failing,
+        },
+    )
+    return result, calls.read_text()
+
+
+class TestDatabaseOnDeploy:
+    """The database is dumped and migrated before the new release starts."""
+
+    def test_the_release_starts_after_the_dump_and_the_migrations(
+        self, project: Path
+    ) -> None:
+        """New code never serves on the old schema, and a dump precedes the change."""
+        result, calls = _deploy_to_a_stubbed_server(project)
+        assert result.returncode == 0, result.stderr
+        database = calls.index("--wait-timeout 300 postgresql")
+        backup = calls.index("backup\n")
+        migrate = calls.index("alembic upgrade head")
+        start = calls.index("up -d --remove-orphans")
+        assert database < backup < migrate < start
+
+    @pytest.mark.parametrize("failing", ["backup", "alembic upgrade head"])
+    def test_a_failure_leaves_the_running_release_alone(
+        self, project: Path, failing: str
+    ) -> None:
+        """Without a dump nothing is migrated, without the schema nothing starts."""
+        result, calls = _deploy_to_a_stubbed_server(project, failing)
+        assert result.returncode != 0
+        assert failing in calls
+        assert "up -d --remove-orphans" not in calls
+        if failing == "backup":
+            assert "alembic" not in calls
 
 
 class TestDeployScript:
