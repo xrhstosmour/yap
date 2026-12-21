@@ -7,12 +7,16 @@ set -euo pipefail
 #   -p, --port PORT           SSH port, 22 by default
 #   -i, --identity FILE       SSH private key
 #   -e, --environment FILE    production settings, .env.production by default
+#   -s, --seed                create the system tenant and the first superuser
 #
 # Copies the project to ~/{{ project_slug }} on the server, without the git
 # history, local environments or development settings, puts the production
 # settings beside it readable by the login user only, then builds the images,
 # dumps the database, applies the migrations, starts the whole stack there and
 # waits until every container reports healthy.
+#
+# The first deploy needs `--seed`. It is asked for rather than done every
+# time, or a deploy would bring back a superuser somebody removed on purpose.
 #
 # With a domain, `Traefik` requests a `Let's Encrypt` certificate for it,
 # so its DNS has to point at the server first. With an IP address the stack
@@ -29,7 +33,7 @@ cd "$PROJECT_DIR"
 . "$PROJECT_DIR/scripts/remote.sh"
 
 usage() {
-    sed -n '4,9p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '4,10p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -41,11 +45,13 @@ shift 2
 SSH_PORT=22
 IDENTITY=""
 ENVIRONMENT_FILE=".env.production"
+SEED="no"
 while [ $# -gt 0 ]; do
     case "$1" in
         -p|--port) SSH_PORT="$2"; shift 2 ;;
         -i|--identity) IDENTITY="$2"; shift 2 ;;
         -e|--environment) ENVIRONMENT_FILE="$2"; shift 2 ;;
+        -s|--seed) SEED="yes"; shift ;;
         *) usage ;;
     esac
 done
@@ -186,6 +192,10 @@ $COMPOSE up -d --wait --wait-timeout 300 postgresql </dev/null
 bash scripts/backup.sh </dev/null
 if ! $COMPOSE run --rm --no-deps -T app alembic upgrade head </dev/null; then
     echo "The migrations failed, the running containers were left as they were." >&2
+    exit 1
+fi
+if [ "$SEED" = yes ] && ! $COMPOSE run --rm --no-deps -T app python -m app.initial_data </dev/null; then
+    echo "The first data could not be created, the running containers were left as they were." >&2
     exit 1
 fi
 
