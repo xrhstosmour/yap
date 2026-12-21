@@ -15,7 +15,9 @@ import app.models  # noqa: F401  # isort: skip
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # `fileConfig` switches off every logger that already exists by default, so
+    # a process that migrates and keeps running would stop logging its own lines.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = SQLModel.metadata
 

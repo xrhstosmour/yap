@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
+from typing import Any
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -12,6 +13,10 @@ from unittest.mock import patch
 import pytest
 import sentry_sdk
 from sentry_sdk.envelope import Envelope
+from sqlalchemy import create_engine
+from sqlalchemy import event
+from sqlalchemy import make_url
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # init_db
@@ -37,6 +42,60 @@ class TestInitDb:
 
         mock_engine.connect.assert_called_once()
         mock_conn.execute.assert_awaited_once()
+
+
+class TestSessionTimeZone:
+    """Every engine reads dates in UTC, whatever the server is set to."""
+
+    @pytest.mark.anyio
+    async def test_a_database_in_another_zone_is_still_read_in_utc(
+        self, test_database: str
+    ) -> None:
+        """Without this a late evening row is grouped into the next day."""
+        from app.database import async_engine
+        from app.database import celery_engine
+        from app.database import sync_engine
+
+        name = make_url(test_database).database
+
+        def use_test_database(
+            _dialect: Any, _record: Any, _arguments: Any, parameters: dict[str, Any]
+        ) -> None:
+            """Send the app's own engines to this worker's database."""
+            parameters["dbname"] = name
+
+        engines = [async_engine.sync_engine, celery_engine.sync_engine, sync_engine]
+        administrator = create_engine(test_database, isolation_level="AUTOCOMMIT")
+        # Connections opened earlier would not go through the listener.
+        await async_engine.dispose()
+        sync_engine.dispose()
+        for engine in engines:
+            event.listen(engine, "do_connect", use_test_database)
+        try:
+            with administrator.connect() as connection:
+                connection.execute(
+                    text(f"ALTER DATABASE \"{name}\" SET timezone TO 'Asia/Tokyo'")
+                )
+            administrator.dispose()
+            zones = []
+            for async_app_engine in (async_engine, celery_engine):
+                async with async_app_engine.connect() as async_connection:
+                    zones.append(await async_connection.scalar(text("SHOW timezone")))
+            with sync_engine.connect() as connection:
+                zones.append(connection.scalar(text("SHOW timezone")))
+            with administrator.connect() as connection:
+                default = connection.scalar(text("SHOW timezone"))
+        finally:
+            with administrator.connect() as connection:
+                connection.execute(text(f'ALTER DATABASE "{name}" RESET timezone'))
+            for engine in engines:
+                event.remove(engine, "do_connect", use_test_database)
+            administrator.dispose()
+            await async_engine.dispose()
+            sync_engine.dispose()
+
+        assert default == "Asia/Tokyo"
+        assert zones == ["UTC", "UTC", "UTC"]
 
 
 # close_db

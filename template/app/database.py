@@ -57,12 +57,18 @@ database_mode_variable: ContextVar[str] = ContextVar("database_mode", default=""
 ADDITIONAL_DATABASE_ENABLED = bool(settings.POSTGRESQL_ADDITIONAL_DATABASE)
 
 
+# Dates are grouped by day, week and month in SQL, and PostgreSQL does that in
+# the session's time zone. Naming it here keeps a server or role set to another
+# zone from moving a late evening row into the next day.
+CONNECT_ARGUMENTS = {"options": "-c timezone=UTC"}
+
 # Main engine.
 async_database_url = str(settings.DATABASE_URI)
 
 async_engine = create_async_engine(
     async_database_url,
     echo=settings.ENVIRONMENT == "local",
+    connect_args=CONNECT_ARGUMENTS,
     pool_size=settings.DATABASE_POOL_SIZE,
     max_overflow=settings.DATABASE_MAX_OVERFLOW,
     pool_pre_ping=True,
@@ -89,6 +95,7 @@ async_session_factory = async_sessionmaker(
 celery_engine = create_async_engine(
     async_database_url,
     echo=settings.ENVIRONMENT == "local",
+    connect_args=CONNECT_ARGUMENTS,
     poolclass=NullPool,
 )
 
@@ -110,6 +117,7 @@ if ADDITIONAL_DATABASE_ENABLED:
     additional_async_engine = create_async_engine(
         additional_async_database_url,
         echo=settings.ENVIRONMENT == "local",
+        connect_args=CONNECT_ARGUMENTS,
         pool_size=settings.DATABASE_POOL_SIZE,
         max_overflow=settings.DATABASE_MAX_OVERFLOW,
         pool_pre_ping=True,
@@ -181,6 +189,7 @@ async def get_async_session() -> AsyncGenerator[AsyncSession]:
 sync_engine = create_engine(
     str(settings.DATABASE_URI),
     echo=settings.ENVIRONMENT == "local",
+    connect_args=CONNECT_ARGUMENTS,
     pool_pre_ping=True,
     pool_recycle=3600,
 )
@@ -201,6 +210,7 @@ if ADDITIONAL_DATABASE_ENABLED:
     additional_sync_engine = create_engine(
         additional_sync_database_url,
         echo=settings.ENVIRONMENT == "local",
+        connect_args=CONNECT_ARGUMENTS,
         pool_pre_ping=True,
         pool_recycle=3600,
     )
