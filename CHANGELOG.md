@@ -106,6 +106,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Dump the database and apply the migrations in `deploy.sh` before the new containers start, where a deploy never ran them and started new code on the old schema
 - Log from INFO up, as JSON, when `setup_logging()` gets an unknown level, where the warning about it left Python's default handler in place, so INFO lines were dropped and every other line printed to stderr behind a plain-text prefix
 - Log an additional database the app cannot reach at startup as a warning, as `init_db()` documents, where it logged an error that sent Sentry an event on every start until that database was provisioned
 - Report a main database that is down as the app starts to Sentry once, with the exception and its stack trace, where it sent two events with neither
