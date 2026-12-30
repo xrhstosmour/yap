@@ -137,8 +137,25 @@ class UserResponse(UserBase):
         default=None,
         description="Address an email change is waiting to move to",
     )
+    # Read-only. An account made by a social sign in has no password to
+    # confirm a change with, so a settings screen offers it a link to set
+    # one instead of the email and password forms.
+    has_password: bool = Field(
+        default=True,
+        description="Whether a password can sign this account in",
+    )
     created_at: datetime = Field(description="Creation timestamp")
     updated_at: datetime = Field(description="Last update timestamp")
+
+
+class MeResponse(UserResponse):
+    """The signed-in account, with the providers that sign it in."""
+
+    # Only on `/users/me`, because reading them is a query of its own, and
+    # a settings screen names the provider on an account with no password.
+    sign_in_providers: list[str] = Field(
+        description="Linked social sign-in providers, sorted",
+    )
 
 
 class UserListResponse(PaginatedResponse[UserResponse]):

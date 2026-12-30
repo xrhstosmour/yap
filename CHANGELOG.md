@@ -64,6 +64,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 - Add nested-repository support, moving CI into the parent repo's workflows
 - Add compound and performance indexes across the schema
 - Add `AGENTS.md` documenting the template's conventions
+- Add `has_password` to the user responses, false for an account made by a social sign in, and `sign_in_providers` to `GET` and `PATCH /users/me`, its linked social providers in order
 
 ### Changed
 
