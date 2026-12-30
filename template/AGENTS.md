@@ -23,7 +23,8 @@ background tasks, and comprehensive security features.
   and `DELETE /users/me`. The authenticator code when 2FA is on, else the password,
   else, for an account with no password, a sign in under ten minutes old, read from
   the `auth_time` claim a refresh keeps as it was. Failure is 401 with code
-  `REAUTH_REQUIRED`. Wrong passwords count against an attempt limit of their own,
+  `REAUTH_REQUIRED` and `reason` naming the proof that failed, `password`, `code` or
+  `sign_in`. Wrong passwords count against an attempt limit of their own,
   apart from the one for authenticator codes. Accounts made by a social sign in carry
   an unusable password hash (`!` prefix). An email or password change by
   `PATCH /users/me`, and a password change by `POST /auth/change-password`, take the

@@ -60,17 +60,21 @@ class TestPasswordAccount:
     async def test_missing_or_wrong_password_is_refused(
         self, password: str | None
     ) -> None:
-        """No proof, or a wrong one, is refused."""
-        with pytest.raises(ReauthenticationRequiredError):
+        """No proof, or a wrong one, is refused, naming the password."""
+        with pytest.raises(ReauthenticationRequiredError) as refusal:
             await require_fresh_proof(MagicMock(), _user(), password, None, None)
+
+        assert refusal.value.reason == "password"
 
     @pytest.mark.asyncio
     async def test_a_recent_sign_in_does_not_replace_the_password(self) -> None:
         """Only an account without a password may lean on `auth_time`."""
-        with pytest.raises(ReauthenticationRequiredError):
+        with pytest.raises(ReauthenticationRequiredError) as refusal:
             await require_fresh_proof(
                 MagicMock(), _user(), None, None, int(time.time())
             )
+
+        assert refusal.value.reason == "password"
 
     @pytest.mark.asyncio
     async def test_attempt_limit_surfaces_as_rate_limit(self) -> None:
@@ -109,21 +113,25 @@ class TestTwoFactorAccount:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("code", [None, "000000", "12"])
     async def test_missing_or_wrong_code_is_refused(self, code: str | None) -> None:
-        """No code, a wrong one or a malformed one is refused."""
+        """No code, a wrong one or a malformed one is refused, naming the code."""
         user, _ = self._enrolled()
 
-        with pytest.raises(ReauthenticationRequiredError):
+        with pytest.raises(ReauthenticationRequiredError) as refusal:
             await require_fresh_proof(MagicMock(), user, None, code, None)
+
+        assert refusal.value.reason == "code"
 
     @pytest.mark.asyncio
     async def test_password_alone_is_not_enough(self) -> None:
         """Knowing the password must not stand in for the second factor."""
         user, _ = self._enrolled()
 
-        with pytest.raises(ReauthenticationRequiredError):
+        with pytest.raises(ReauthenticationRequiredError) as refusal:
             await require_fresh_proof(
                 MagicMock(), user, "correct-password", None, int(time.time())
             )
+
+        assert refusal.value.reason == "code"
 
 
 class TestAccountWithoutPassword:
@@ -148,8 +156,10 @@ class TestAccountWithoutPassword:
         """An old session, or one from before the claim existed, signs in again."""
         user = _user(hashed_password=generate_unusable_password_hash())
 
-        with pytest.raises(ReauthenticationRequiredError):
+        with pytest.raises(ReauthenticationRequiredError) as refusal:
             await require_fresh_proof(MagicMock(), user, None, None, auth_time)
+
+        assert refusal.value.reason == "sign_in"
 
 
 class TestTwoFactorAccountWithPassword:
@@ -181,7 +191,7 @@ class TestTwoFactorAccountWithPassword:
             patch.object(
                 TwoFactorAuthService, "verify_proof_code", AsyncMock()
             ) as code_check,
-            pytest.raises(ReauthenticationRequiredError),
+            pytest.raises(ReauthenticationRequiredError) as refusal,
         ):
             await require_fresh_proof(
                 MagicMock(),
@@ -193,16 +203,19 @@ class TestTwoFactorAccountWithPassword:
             )
 
         code_check.assert_not_awaited()
+        assert refusal.value.reason == "password"
 
     @pytest.mark.asyncio
     async def test_the_right_password_still_needs_the_code(self) -> None:
         """Knowing the password does not stand in for the second factor."""
         user, _ = TestTwoFactorAccount._enrolled()
 
-        with pytest.raises(ReauthenticationRequiredError):
+        with pytest.raises(ReauthenticationRequiredError) as refusal:
             await require_fresh_proof(
                 MagicMock(), user, "correct-password", None, None, with_password=True
             )
+
+        assert refusal.value.reason == "code"
 
     @pytest.mark.asyncio
     async def test_an_account_without_a_password_gives_only_the_code(self) -> None:

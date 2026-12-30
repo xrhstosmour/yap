@@ -511,6 +511,7 @@ class TestUsersUpdateMe:
 
         assert response.status_code == 401
         assert response.json()["detail"]["code"] == "REAUTH_REQUIRED"
+        assert response.json()["detail"]["reason"] == "password"
         verification_mail.assert_not_awaited()
 
     @pytest.mark.usefixtures("override_get_async_session", "no_totp_attempt_counter")
@@ -544,6 +545,7 @@ class TestUsersUpdateMe:
 
         assert response.status_code == 401
         assert response.json()["detail"]["code"] == "REAUTH_REQUIRED"
+        assert response.json()["detail"]["reason"] == "code"
         verification_mail.assert_not_awaited()
 
     @pytest.mark.usefixtures("override_get_async_session", "no_totp_attempt_counter")
