@@ -31,6 +31,9 @@ background tasks, and comprehensive security features.
   same check, reading the code from `totp_code`, and ask for `current_password` as
   well whenever the account has one, checked before the code so a wrong password
   never spends it.
+  `POST /auth/2fa/recovery-codes/renew` asks for the password and no code, so a lost
+  phone can still renew, and an account with no password proves itself with a sign in
+  under ten minutes old instead.
   A password reset also removes the account's passkeys and API keys, and keeps its 2FA,
   so the mailbox alone does not get past it.
 - A provider identity (Google, Apple) that links to an email-matched account which

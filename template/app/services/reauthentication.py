@@ -100,7 +100,21 @@ async def require_fresh_proof(
             await two_factor.verify_proof_code(user, totp_code)
         except InvalidTOTPError as error:
             raise ReauthenticationRequiredError(str(error), "code") from error
-    elif not has_password and (
-        auth_time is None or time.time() - auth_time > REAUTH_WINDOW_SECONDS
-    ):
+    elif not has_password:
+        require_recent_sign_in(auth_time)
+
+
+def require_recent_sign_in(auth_time: int | None) -> None:
+    """Refuse a session signed in more than `REAUTH_WINDOW_SECONDS` ago.
+
+    The proof left to an account with no password: a sign in it just made,
+    which passed its second factor when it has one.
+
+    Args:
+        auth_time: `auth_time` claim of the access token, if it has one.
+
+    Raises:
+        ReauthenticationRequiredError: If the sign in is too old or unknown.
+    """
+    if auth_time is None or time.time() - auth_time > REAUTH_WINDOW_SECONDS:
         raise ReauthenticationRequiredError("Sign in again to continue.", "sign_in")
