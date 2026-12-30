@@ -477,11 +477,15 @@ class RecoveryCodesRenewRequest(BaseSchema):
     """Request for POST /auth/2fa/recovery-codes/renew.
 
     Attributes:
-        password: The account password, to confirm intent.
+        password: The account password, to confirm intent. An account with
+            no password sends none and proves itself with a recent sign in.
     """
 
-    password: str = Field(
-        min_length=1, max_length=MAX_PASSWORD_BYTES, description="Account password"
+    password: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_PASSWORD_BYTES,
+        description="Account password, left out by an account with none",
     )
 
 

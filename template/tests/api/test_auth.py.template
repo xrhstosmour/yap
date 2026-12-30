@@ -946,6 +946,55 @@ class TestTwoFactorAuth:
 
         assert response.status_code == expected_status
 
+    @pytest.mark.usefixtures("override_get_async_session", "no_totp_attempt_counter")
+    @pytest.mark.parametrize(
+        ("age_seconds", "expected_status"),
+        [(60, 200), (3600, 401), (None, 401)],
+    )
+    async def test_account_without_a_password_renews_codes_after_a_recent_sign_in(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        monkeypatch: pytest.MonkeyPatch,
+        age_seconds: int | None,
+        expected_status: int,
+    ) -> None:
+        """Renewing recovery codes asks a social-only account for a fresh sign in."""
+        import time
+        from unittest.mock import AsyncMock
+
+        from app.core.security import generate_unusable_password_hash
+
+        auth_service = _auth_service(session)
+        user = await auth_service.register(
+            RegisterRequest(email="renew-social@{{ project_slug }}.com", password="password123")
+        )
+        await _turn_on_2fa(auth_service, user.id)
+        with system_context():
+            await auth_service.user_repository.update(
+                user.id, {"hashed_password": generate_unusable_password_hash()}
+            )
+        monkeypatch.setattr(
+            "app.services.two_factor_service.get_redis",
+            AsyncMock(return_value=AsyncMock()),
+        )
+        claims = (
+            {} if age_seconds is None else {"auth_time": int(time.time()) - age_seconds}
+        )
+
+        response = await client.post(
+            "/api/v1/auth/2fa/recovery-codes/renew",
+            headers={
+                "Authorization": "Bearer "
+                + create_access_token(subject=user.id, additional_claims=claims)
+            },
+            json={},
+        )
+
+        assert response.status_code == expected_status
+        if expected_status == 401:
+            assert response.json()["detail"]["reason"] == "sign_in"
+
     @pytest.mark.usefixtures("override_get_async_session")
     async def test_refreshing_does_not_make_a_session_fresh(
         self, client: AsyncClient, session: AsyncSession
