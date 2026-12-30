@@ -35,6 +35,7 @@ from app.schemas.user import UserListResponse
 from app.schemas.user import UserResponse
 from app.schemas.user import UserUpdate
 from app.schemas.user import UserUpdateMe
+from app.services.user_service import EmailTakenError
 from app.services.user_service import UserService
 from app.services.user_service import UserServiceError
 
@@ -153,6 +154,13 @@ async def update_me(
     service = UserService(session)
     try:
         user = await service.update_profile(current_user, data)
+    except EmailTakenError as e:
+        # A code, because a client answers a taken address differently from
+        # every other 400 this route sends.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "EMAIL_TAKEN", "message": str(e)},
+        ) from e
     except UserServiceError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
