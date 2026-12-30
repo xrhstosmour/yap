@@ -103,6 +103,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 - Pin the containers repo and supply-chain dependencies to fixed commits
 - Run `ruff` and `mypy` as local pre-commit hooks against the project's own environment
 - Upgrade to the latest FastAPI and align the Docker base image with the project's Python version
+- Answer a wrong authenticator code on `DELETE /auth/2fa/disable` with the `CODE_WRONG` code in the 400 detail, keeping the plain message for a secret it cannot read
 
 ### Fixed
 

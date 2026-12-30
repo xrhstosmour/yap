@@ -366,7 +366,14 @@ async def disable_2fa(
             detail=str(e),
             headers={"Retry-After": "300"},
         ) from e
-    except (InvalidTOTPError, TwoFactorError) as e:
+    except InvalidTOTPError as e:
+        # A code, because a client asks for a wrong code again under its
+        # field, and a secret it cannot read is not something retyping fixes.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "CODE_WRONG", "message": str(e)},
+        ) from e
+    except TwoFactorError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
