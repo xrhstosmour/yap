@@ -9,6 +9,7 @@ ask for something fresh first.
 from __future__ import annotations
 
 import time
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,8 +24,21 @@ from app.services.two_factor_service import TwoFactorAuthService
 REAUTH_WINDOW_SECONDS = 600
 
 
+#: Which proof failed: the password, the authenticator code, or a sign in
+#: too old to count for an account with neither.
+RefusalReason = Literal["password", "code", "sign_in"]
+
+
 class ReauthenticationRequiredError(Exception):
-    """The proof offered is missing, wrong or too old."""
+    """The proof offered is missing, wrong or too old.
+
+    `reason` names the proof that failed, so a client can mark the field to
+    fix without matching the English message.
+    """
+
+    def __init__(self, message: str, reason: RefusalReason) -> None:
+        super().__init__(message)
+        self.reason: RefusalReason = reason
 
 
 async def require_fresh_proof(
@@ -69,20 +83,24 @@ async def require_fresh_proof(
     # one is refused before it can spend an authenticator code.
     if has_password and (with_password or not user.is_2fa_enabled):
         if not password:
-            raise ReauthenticationRequiredError("The account password is required.")
+            raise ReauthenticationRequiredError(
+                "The account password is required.", "password"
+            )
         try:
             await two_factor.verify_proof_password(user, password)
         except InvalidProofPasswordError as error:
-            raise ReauthenticationRequiredError(str(error)) from error
+            raise ReauthenticationRequiredError(str(error), "password") from error
 
     if user.is_2fa_enabled:
         if not totp_code:
-            raise ReauthenticationRequiredError("An authenticator code is required.")
+            raise ReauthenticationRequiredError(
+                "An authenticator code is required.", "code"
+            )
         try:
             await two_factor.verify_proof_code(user, totp_code)
         except InvalidTOTPError as error:
-            raise ReauthenticationRequiredError(str(error)) from error
+            raise ReauthenticationRequiredError(str(error), "code") from error
     elif not has_password and (
         auth_time is None or time.time() - auth_time > REAUTH_WINDOW_SECONDS
     ):
-        raise ReauthenticationRequiredError("Sign in again to continue.")
+        raise ReauthenticationRequiredError("Sign in again to continue.", "sign_in")
