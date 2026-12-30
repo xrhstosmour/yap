@@ -72,6 +72,14 @@ class UserServiceError(Exception):
     pass
 
 
+class EmailTakenError(UserServiceError):
+    """Another account already holds the address.
+
+    Its own class so the self-service route can name the cause in a code a
+    client reads, where every other refusal stays a plain sentence.
+    """
+
+
 class UserService:
     """Service for user operations.
 
@@ -189,7 +197,7 @@ class UserService:
         """
         # Check email exists.
         if await self.user_repository.email_exists(data.email):
-            raise UserServiceError("Email already in use")
+            raise EmailTakenError("Email already in use")
 
         caller_is_platform_admin = creator_tenant_id == SYSTEM_TENANT_ID
         if (
@@ -413,11 +421,11 @@ class UserService:
             True when no account holds the address yet.
 
         Raises:
-            UserServiceError: If another account holds the address.
+            EmailTakenError: If another account holds the address.
         """
         existing = await self.user_repository.get_by_email(email)
         if existing and existing.id != user.id:
-            raise UserServiceError("Email already in use")
+            raise EmailTakenError("Email already in use")
         return existing is None
 
     async def _request_email_change(

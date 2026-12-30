@@ -482,7 +482,10 @@ class TestUsersUpdateMe:
         )
 
         assert response.status_code == 400
-        assert "already in use" in response.json()["detail"]
+        assert response.json()["detail"] == {
+            "code": "EMAIL_TAKEN",
+            "message": "Email already in use",
+        }
 
     @pytest.mark.usefixtures("override_get_async_session", "no_totp_attempt_counter")
     @pytest.mark.parametrize("password", [None, "not-the-password"])
