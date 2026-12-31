@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.core.settings import settings
+from app.core.storage import INLINE_SAFE_MIMETYPES
 from app.core.storage import delete_object
 from app.core.storage import get_download_url
 from app.core.storage import is_thumbnailable
@@ -140,6 +141,16 @@ class FileService:
         content = bytes(buffer)
         content_hash = hash_sha256.hexdigest()
 
+        # Every other image type is refused rather than stored as it came:
+        # the strip below only reads the types it pins a decoder for, so a
+        # TIFF or HEIC would otherwise keep the location its camera wrote.
+        if (
+            mimetype.lower().startswith("image/")
+            and mimetype not in INLINE_SAFE_MIMETYPES
+        ):
+            raise FileTypeMismatchError(
+                f"Images of type '{mimetype}' are not accepted."
+            )
         if not _mimetype_matches_content(mimetype, content):
             raise FileTypeMismatchError(
                 f"File content does not match declared type '{mimetype}'."
@@ -150,7 +161,9 @@ class FileService:
             import PIL.Image
 
             try:
-                stripped = await asyncio.to_thread(strip_image_metadata, content)
+                stripped = await asyncio.to_thread(
+                    strip_image_metadata, content, mimetype
+                )
             except (
                 PIL.Image.DecompressionBombError,
                 PIL.Image.DecompressionBombWarning,

@@ -230,6 +230,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Read an uploaded image with the one `Pillow` decoder its declared type allows, refuse image types other than JPEG, PNG, WebP and GIF instead of storing them with their location, refuse an image whose metadata cannot be read, and report an unreadable image in the thumbnail task instead of retrying it
 - Stop sending stack frame locals to Sentry, a failed request's locals held its raw headers, cookies and query string, which no key filter matched, and scrub the JSON log lines in breadcrumbs and logged errors by the same keys as the rest of an event
 - Update `dnspython` to 2.9.2 in `uv.lock`, clearing a high excessive memory and CPU use finding (GHSA-vvf4-9x63-8xvv)
 - Neutralize an unverified account when a Google or Apple sign in links to it instead of linking it, and bind email verification tokens to the address
