@@ -124,7 +124,7 @@ class TestStartScript:
         assert result.returncode == 0, result.stderr
         assert "command not found" not in result.stderr
         assert "pg_isready -q -U appuser" in recorded
-        assert "uv run fastapi dev" in recorded
+        assert "uv run uvicorn app.main:app --reload" in recorded
 
     def test_the_initial_data_is_seeded_after_the_migrations_before_the_server(
         self,
@@ -137,7 +137,7 @@ class TestStartScript:
         assert result.returncode == 0, result.stderr
         migrate = recorded.index("uv run alembic upgrade head")
         seed = recorded.index("uv run --env-file .env python app/initial_data.py")
-        serve = recorded.index("uv run fastapi dev")
+        serve = recorded.index("uv run uvicorn app.main:app --reload")
         assert migrate < seed < serve
 
     def test_the_broker_is_started_before_the_server(self) -> None:
@@ -159,7 +159,7 @@ class TestStartScript:
 
         assert result.returncode == 1
         assert "logs rabbitmq" in result.stderr
-        assert "uv run fastapi dev" not in recorded
+        assert "uv run uvicorn app.main:app --reload" not in recorded
 
     def test_a_broker_failing_the_tls_handshake_stops_the_start(self) -> None:
         """A healthy ping says nothing about the certificates AMQPS uses."""
@@ -171,7 +171,7 @@ class TestStartScript:
 
         assert result.returncode == 1
         assert "TLS handshake" in result.stderr
-        assert "uv run fastapi dev" not in recorded
+        assert "uv run uvicorn app.main:app --reload" not in recorded
 
     def test_an_empty_broker_password_points_at_setup(self) -> None:
         """RabbitMQ will not start without one, and the value is not echoed."""

@@ -68,11 +68,10 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Install `fastapi[standard-no-fastapi-cloud-cli]`, leaving out `fastapi-cloud-cli` and the three packages only it pulled in, since nothing in the template deploys to `FastAPI Cloud`
+- Install `fastapi` with `uvicorn[standard]`, `python-multipart` and the two `OpenTelemetry` packages it traces through, in place of its `standard` extra, leaving out `fastapi-cli`, `fastapi-cloud-cli` and the terminal libraries they pulled in, and serve the app with `uvicorn` in `start.sh` and the `Dockerfile`
 - Remove `app/backend_pre_start.py` and the direct `tenacity` dependency, nothing ran the script
 - Update `FastAPI` to 0.168.3, `SQLModel` to 0.0.51 and `Typer` to 0.29.4, and store every timestamp column as `timestamptz` through migration `20261218153507973`, since `SQLModel` now refuses a naive `datetime` on write, so API responses carry a UTC offset on every stored time and a project's own naive `timestamp` columns need the same migration
 - Remove `ORJSONResponse` and the `orjson` dependency, deprecated in `FastAPI`, which now serializes declared response types through `Pydantic`
-- Name the app in `[tool.fastapi]` of `pyproject.toml`, so `fastapi dev` and `fastapi run` take no file argument
 - Update `sentry-sdk` to 3, whose `sentry_sdk.init` rejects the `enable_tracing` and `send_default_pii` options, and set its `data_collection` so the request data and traces Sentry receives carry no client IPs, cookies, request bodies, query strings, database or Redis values, task arguments or AI prompts, and keep it from sending every log line as a Sentry log, which 3 does by default and which carried the client IP of `auth_rate_limit_exceeded`, while an ERROR line still opens an issue as it did in 2
 - Keep the superuser second factor rule in `app/core/second_factor.py`, so a project that needs the same rule elsewhere calls `lacks_required_second_factor` instead of copying the environment and `is_2fa_enabled` check
 - Remove `app/core/circuit_breaker.py` and the `pybreaker` dependency, nothing in the template used them

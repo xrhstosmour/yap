@@ -9,7 +9,15 @@ authors = [
 ]
 
 dependencies = [
-    "fastapi[standard-no-fastapi-cloud-cli]>=0.170.8",
+    "fastapi>=0.170.8",
+    # FastAPI traces itself through these, sent wherever the `OTEL_*`
+    # variables point. Named here instead of through its `standard`
+    # extra, which also brings a CLI and its terminal libraries that
+    # nothing in production runs.
+    "opentelemetry-sdk>=1.44.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.44.0",
+    "uvicorn[standard]>=0.58.0",
+    "python-multipart>=0.0.18",
     "sqlmodel>=0.0.51",
     "greenlet>=3.1.1",
     "pydantic-settings>=2.6.0",
@@ -45,6 +53,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3.0",
+    # `starlette.testclient` wants it, and falls back to `httpx` with a
+    # deprecation warning without it.
+    "httpx2>=2.0.0",
     "pytest-asyncio>=0.25.0",
     "pytest-cov>=6.0.0",
     "pytest-xdist>=3.6.0",
@@ -56,9 +67,6 @@ dev = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
-
-[tool.fastapi]
-entrypoint = "app.main:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

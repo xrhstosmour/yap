@@ -252,7 +252,7 @@ unreadable.
 
 ```bash
 # Development server
-uv run fastapi dev --host 0.0.0.0 --port 8000
+uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 # Start all services, the app, worker and beat included, the base file
 # alone only starts the infrastructure

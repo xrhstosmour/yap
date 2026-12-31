@@ -52,7 +52,7 @@ services:
       # forge any address and sidestep rate limiting entirely.
       # Loopback is kept alongside it so a proxy on the host still works.
       - "FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}"
-      # How many request handler processes to run. `fastapi run` passes no
+      # How many request handler processes to run. The `Dockerfile` passes no
       # worker count, and `uvicorn` reads this variable when none was given,
       # so without it the container serves every request from one process
       # and a host with cores to spare sits idle.
