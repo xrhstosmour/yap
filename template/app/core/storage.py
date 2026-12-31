@@ -150,8 +150,9 @@ def _build_thumbnail(content: bytes, mimetype: str) -> tuple[int, int, bytes]:
         thumb = img.copy()
         thumb.thumbnail((800, 800), PIL.Image.LANCZOS)  # type: ignore[attr-defined]
         thumb_buffer = io.BytesIO()
-        thumb_format = "JPEG" if mimetype == "image/jpeg" else "PNG"
-        thumb.save(thumb_buffer, format=thumb_format)
+        # The source's own format, as the thumbnail is stored under the
+        # source's mimetype.
+        thumb.save(thumb_buffer, format=_IMAGE_FORMATS[mimetype])
 
     return width, height, thumb_buffer.getvalue()
 

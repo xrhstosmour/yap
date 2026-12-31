@@ -457,6 +457,19 @@ class TestBuildThumbnail:
         assert isinstance(thumbnail_bytes, bytes)
         mock_img.thumbnail.assert_called_once()
 
+    def test_builds_a_webp_thumbnail_for_a_webp(self) -> None:
+        """The thumbnail is stored under the source's mimetype, so it has
+        to be that format too."""
+        output = io.BytesIO()
+        PIL.Image.new("RGBA", (1600, 900)).save(output, format="WEBP")
+
+        width, height, thumbnail = _build_thumbnail(output.getvalue(), "image/webp")
+
+        built = PIL.Image.open(io.BytesIO(thumbnail))
+        assert (width, height) == (1600, 900)
+        assert built.format == "WEBP"
+        assert built.size == (800, 450)
+
     def test_refuses_an_image_type_it_has_no_decoder_for(self) -> None:
         """A row whose type has no pinned decoder never reaches Pillow,
         even when the bytes are a photo Pillow could read."""

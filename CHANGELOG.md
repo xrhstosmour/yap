@@ -109,6 +109,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Build a WebP's thumbnail as WebP, it was PNG bytes stored as `image/webp`
 - Dump and migrate `POSTGRESQL_ADDITIONAL_DATABASE` in `deploy.sh`, and dump it in the nightly backup, where both covered the main database only, and stop `restore.sh` from picking the dump of a database whose name starts with the main one's
 - Add `--seed` to `deploy.sh`, creating the system tenant and the first superuser on a first deploy, where a server came up with neither and nobody could sign in to `/admin`
 - Read dates in UTC on every database connection, where a server or role set to another time zone grouped a late evening row into the next day
