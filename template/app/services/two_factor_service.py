@@ -31,6 +31,7 @@ from app.core.security import generate_password_hash
 from app.core.security import generate_recovery_codes
 from app.core.security import generate_totp_qr_data_url
 from app.core.security import generate_totp_secret
+from app.core.security import is_password_usable
 from app.core.security import verify_password
 from app.core.security import verify_totp
 from app.core.settings import settings
@@ -523,18 +524,25 @@ class TwoFactorAuthService:
     async def begin_recovery_code_renewal(
         self,
         user: User,
-        password: str,
+        password: str | None,
+        auth_time: int | None = None,
     ) -> list[str]:
         """Mint a new set of recovery codes, held back until confirmed.
 
         Asks for the password rather than an authenticator code, so someone
-        who lost the phone but is still signed in elsewhere can renew. The
-        old set keeps working until confirm_recovery_code_renewal(), so
-        abandoning the flow halfway never leaves the account with no codes.
+        who lost the phone but is still signed in elsewhere can renew. An
+        account with no password has none to give, so a sign in under
+        `REAUTH_WINDOW_SECONDS` old stands in for it, and that sign in
+        passed the second factor or spent a recovery code. The old set keeps
+        working until confirm_recovery_code_renewal(), so abandoning the
+        flow halfway never leaves the account with no codes.
 
         Args:
             user: The user renewing their recovery codes.
-            password: The account password, to confirm intent.
+            password: The account password, to confirm intent. Not read for
+                an account with no usable password.
+            auth_time: `auth_time` claim of the access token, the proof for
+                an account with no usable password.
 
         Returns:
             The new plaintext recovery codes (shown only once).
@@ -543,13 +551,27 @@ class TwoFactorAuthService:
             TwoFactorNotEnabledError: If 2FA is not active.
             TwoFactorRateLimitError: If rate limit exceeded.
             InvalidTOTPError: If the password is wrong.
+            ReauthenticationRequiredError: If the password is missing, or an
+                account with none signed in too long ago.
         """
+        # Imported here, the reauthentication module imports this one.
+        from app.services.reauthentication import ReauthenticationRequiredError
+        from app.services.reauthentication import require_recent_sign_in
+
         if not user.is_2fa_enabled:
             raise TwoFactorNotEnabledError("2FA is not enabled for this user.")
 
         await self._check_totp_rate_limit(user.id)
 
-        if not await asyncio.to_thread(verify_password, password, user.hashed_password):
+        if not is_password_usable(user.hashed_password):
+            require_recent_sign_in(auth_time)
+        elif not password:
+            raise ReauthenticationRequiredError(
+                "The account password is required.", "password"
+            )
+        elif not await asyncio.to_thread(
+            verify_password, password, user.hashed_password
+        ):
             raise InvalidTOTPError("Password is incorrect.")
 
         new_codes = generate_recovery_codes(settings.TOTP_RECOVERY_CODE_COUNT)

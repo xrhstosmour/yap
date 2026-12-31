@@ -786,6 +786,124 @@ class TestRenewRecoveryCodes:
 
         assert redis.values == {}
 
+    @pytest.mark.anyio
+    async def test_account_without_a_password_renews_after_a_recent_sign_in(
+        self, session: AsyncSession
+    ) -> None:
+        """A social-only account has no password to give, a fresh sign in counts.
+
+        Args:
+            session: Async database session fixture.
+        """
+        import time
+
+        from app.core.security import generate_unusable_password_hash
+        from app.models.user import User
+
+        user = User(
+            email="renew-social@example.com",
+            hashed_password=generate_unusable_password_hash(),
+            is_2fa_enabled=True,
+        )
+        session.add(user)
+        await session.commit()
+
+        service = TwoFactorAuthService(session)
+        redis = _DictRedis()
+        with (
+            patch(
+                "app.services.two_factor_service.get_redis",
+                AsyncMock(return_value=redis),
+            ),
+            patch.object(service, "_check_totp_rate_limit", new_callable=AsyncMock),
+            patch.object(service, "_reset_totp_rate_limit", new_callable=AsyncMock),
+        ):
+            new = await service.begin_recovery_code_renewal(
+                user, None, int(time.time()) - 60
+            )
+            await service.confirm_recovery_code_renewal(user)
+
+        assert len(new) == settings.TOTP_RECOVERY_CODE_COUNT
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("age_seconds", [3600, None])
+    async def test_account_without_a_password_and_an_old_sign_in_mints_nothing(
+        self, session: AsyncSession, age_seconds: int | None
+    ) -> None:
+        """A sign in too old to count, or of unknown age, must sign in again.
+
+        Args:
+            session: Async database session fixture.
+            age_seconds: How long ago the session signed in, None when the
+                token carries no `auth_time`.
+        """
+        import time
+
+        from app.core.security import generate_unusable_password_hash
+        from app.models.user import User
+        from app.services.reauthentication import ReauthenticationRequiredError
+
+        user = User(
+            email="renew-stale@example.com",
+            hashed_password=generate_unusable_password_hash(),
+            is_2fa_enabled=True,
+        )
+        session.add(user)
+        await session.commit()
+        auth_time = None if age_seconds is None else int(time.time()) - age_seconds
+
+        service = TwoFactorAuthService(session)
+        redis = _DictRedis()
+        with (
+            patch(
+                "app.services.two_factor_service.get_redis",
+                AsyncMock(return_value=redis),
+            ),
+            patch.object(service, "_check_totp_rate_limit", new_callable=AsyncMock),
+            pytest.raises(ReauthenticationRequiredError) as refusal,
+        ):
+            await service.begin_recovery_code_renewal(user, None, auth_time)
+
+        assert refusal.value.reason == "sign_in"
+        assert redis.values == {}
+
+    @pytest.mark.anyio
+    async def test_account_with_a_password_must_send_it(
+        self, session: AsyncSession
+    ) -> None:
+        """A fresh sign in does not stand in for a password the account has.
+
+        Args:
+            session: Async database session fixture.
+        """
+        import time
+
+        from app.models.user import User
+        from app.services.reauthentication import ReauthenticationRequiredError
+
+        user = User(
+            email="renew-no-password-sent@example.com",
+            hashed_password=generate_password_hash("password123"),
+            is_2fa_enabled=True,
+        )
+        session.add(user)
+        await session.commit()
+
+        service = TwoFactorAuthService(session)
+        redis = _DictRedis()
+        with (
+            patch(
+                "app.services.two_factor_service.get_redis",
+                AsyncMock(return_value=redis),
+            ),
+            patch.object(service, "_check_totp_rate_limit", new_callable=AsyncMock),
+            pytest.raises(ReauthenticationRequiredError) as refusal,
+        ):
+            await service.begin_recovery_code_renewal(user, None, int(time.time()) - 60)
+
+        assert refusal.value.reason == "password"
+        assert redis.values == {}
+
 
 class _Counter:
     """Stands in for `fixed_window_count`, to see which counter moved."""

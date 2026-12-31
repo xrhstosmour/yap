@@ -23,13 +23,17 @@ background tasks, and comprehensive security features.
   and `DELETE /users/me`. The authenticator code when 2FA is on, else the password,
   else, for an account with no password, a sign in under ten minutes old, read from
   the `auth_time` claim a refresh keeps as it was. Failure is 401 with code
-  `REAUTH_REQUIRED`. Wrong passwords count against an attempt limit of their own,
+  `REAUTH_REQUIRED` and `reason` naming the proof that failed, `password`, `code` or
+  `sign_in`. Wrong passwords count against an attempt limit of their own,
   apart from the one for authenticator codes. Accounts made by a social sign in carry
   an unusable password hash (`!` prefix). An email or password change by
   `PATCH /users/me`, and a password change by `POST /auth/change-password`, take the
   same check, reading the code from `totp_code`, and ask for `current_password` as
   well whenever the account has one, checked before the code so a wrong password
   never spends it.
+  `POST /auth/2fa/recovery-codes/renew` asks for the password and no code, so a lost
+  phone can still renew, and an account with no password proves itself with a sign in
+  under ten minutes old instead.
   A password reset also removes the account's passkeys and API keys, and keeps its 2FA,
   so the mailbox alone does not get past it.
 - A provider identity (Google, Apple) that links to an email-matched account which

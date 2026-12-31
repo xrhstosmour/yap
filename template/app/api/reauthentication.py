@@ -40,6 +40,18 @@ def reauthentication_proof(
 ProofDependency = Annotated[ReauthenticationRequest, Depends(reauthentication_proof)]
 
 
+def reauthentication_refused(error: ReauthenticationRequiredError) -> HTTPException:
+    """The 401 a client branches on, with the failed proof as `reason`."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={
+            "code": REAUTH_REQUIRED,
+            "reason": error.reason,
+            "message": str(error),
+        },
+    )
+
+
 async def require_reauthentication(
     session: AsyncSession,
     user: User,
@@ -54,19 +66,17 @@ async def require_reauthentication(
     `with_password` is passed on to `require_fresh_proof`.
 
     Raises:
-        HTTPException: 401 with `code` `REAUTH_REQUIRED` when the proof is
-            missing, wrong or too old, 429 when too many were tried, 400
-            when the account's second factor is unreadable.
+        HTTPException: 401 with `code` `REAUTH_REQUIRED` and the failed
+            proof as `reason` when the proof is missing, wrong or too old,
+            429 when too many were tried, 400 when the account's second
+            factor is unreadable.
     """
     try:
         await require_fresh_proof(
             session, user, password, totp_code, auth_time, with_password=with_password
         )
     except ReauthenticationRequiredError as error:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": REAUTH_REQUIRED, "message": str(error)},
-        ) from error
+        raise reauthentication_refused(error) from error
     except TwoFactorRateLimitError as error:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

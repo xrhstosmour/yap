@@ -23,6 +23,7 @@ from sqlmodel import Relationship
 
 from app.core.encryption import EncryptedString
 from app.core.encryption import crypto
+from app.core.security import is_password_usable
 from app.models.base import BaseModel
 
 if TYPE_CHECKING:
@@ -254,6 +255,15 @@ class User(BaseModel, table=True):
             lazy="raise",
         ),
     )
+
+    @property
+    def has_password(self) -> bool:
+        """Whether a password can sign this account in.
+
+        False for an account made by a social sign in, which was given a
+        hash no password matches.
+        """
+        return is_password_usable(self.hashed_password)
 
 
 @event.listens_for(User.email, "set")

@@ -26,12 +26,16 @@ from app.dependencies import AuthTimeDependency
 from app.dependencies import CurrentUser
 from app.dependencies import SessionDependency
 from app.dependencies import SuperuserUser
+from app.models.user import User
+from app.repositories.oauth_account_repository import OAuthAccountRepository
+from app.schemas.user import MeResponse
 from app.schemas.user import UserCreate
 from app.schemas.user import UserListParameters
 from app.schemas.user import UserListResponse
 from app.schemas.user import UserResponse
 from app.schemas.user import UserUpdate
 from app.schemas.user import UserUpdateMe
+from app.services.user_service import EmailTakenError
 from app.services.user_service import UserService
 from app.services.user_service import UserServiceError
 
@@ -89,20 +93,31 @@ async def list_users(
     )
 
 
+async def _me_response(session: SessionDependency, user: User) -> MeResponse:
+    """The account as its owner reads it, with its sign-in providers."""
+    accounts = await OAuthAccountRepository(session).get_user_accounts(user.id)
+    return MeResponse.model_validate(
+        {
+            **UserResponse.model_validate(user).model_dump(),
+            "sign_in_providers": sorted({str(a.provider) for a in accounts}),
+        }
+    )
+
+
 @router.get(
     "/me",
-    response_model=UserResponse,
+    response_model=MeResponse,
     summary="Get current user",
     description="Get information about the currently authenticated user.",
 )
-async def get_me(current_user: CurrentUser) -> UserResponse:
+async def get_me(current_user: CurrentUser, session: SessionDependency) -> MeResponse:
     """Get current user profile."""
-    return UserResponse.model_validate(current_user)
+    return await _me_response(session, current_user)
 
 
 @router.patch(
     "/me",
-    response_model=UserResponse,
+    response_model=MeResponse,
     summary="Update current user",
     description=(
         "Update the currently authenticated user's profile. Changing the email "
@@ -116,7 +131,7 @@ async def update_me(
     current_user: CurrentUser,
     session: SessionDependency,
     auth_time: AuthTimeDependency,
-) -> UserResponse:
+) -> MeResponse:
     """Update current user's profile.
 
     An email or password change goes through the same step-up check as
@@ -139,12 +154,19 @@ async def update_me(
     service = UserService(session)
     try:
         user = await service.update_profile(current_user, data)
+    except EmailTakenError as e:
+        # A code, because a client answers a taken address differently from
+        # every other 400 this route sends.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "EMAIL_TAKEN", "message": str(e)},
+        ) from e
     except UserServiceError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         ) from e
-    return UserResponse.model_validate(user)
+    return await _me_response(session, user)
 
 
 @router.delete(

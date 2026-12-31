@@ -20,6 +20,7 @@ from jwt import ExpiredSignatureError
 from jwt import InvalidTokenError
 
 from app.api.reauthentication import ProofDependency
+from app.api.reauthentication import reauthentication_refused
 from app.api.reauthentication import require_reauthentication
 from app.core.logging import get_logger
 from app.core.rate_limit import RateLimitExceeded
@@ -366,7 +367,14 @@ async def disable_2fa(
             detail=str(e),
             headers={"Retry-After": "300"},
         ) from e
-    except (InvalidTOTPError, TwoFactorError) as e:
+    except InvalidTOTPError as e:
+        # A code, because a client asks for a wrong code again under its
+        # field, and a secret it cannot read is not something retyping fixes.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "CODE_WRONG", "message": str(e)},
+        ) from e
+    except TwoFactorError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
@@ -420,7 +428,8 @@ async def regenerate_recovery_codes(
     response_model=RecoveryCodesResponse,
     summary="Start renewing recovery codes",
     description=(
-        "Mint a new set of recovery codes with the account password. The old "
+        "Mint a new set of recovery codes with the account password, or, for "
+        "an account with no password, a sign in under ten minutes old. The old "
         "set keeps working until POST /auth/2fa/recovery-codes/renew/confirm."
     ),
 )
@@ -428,8 +437,10 @@ async def renew_recovery_codes(
     data: RecoveryCodesRenewRequest,
     current_user: CurrentUser,
     session: SessionDependency,
+    auth_time: AuthTimeDependency,
 ) -> RecoveryCodesResponse:
     """Mint new recovery codes, pending until the user confirms them."""
+    from app.services.reauthentication import ReauthenticationRequiredError
     from app.services.two_factor_service import TwoFactorAuthService
     from app.services.two_factor_service import TwoFactorError
     from app.services.two_factor_service import TwoFactorRateLimitError
@@ -437,8 +448,10 @@ async def renew_recovery_codes(
     service = TwoFactorAuthService(session)
     try:
         new_codes = await service.begin_recovery_code_renewal(
-            current_user, data.password
+            current_user, data.password, auth_time
         )
+    except ReauthenticationRequiredError as e:
+        raise reauthentication_refused(e) from e
     except TwoFactorRateLimitError as e:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
