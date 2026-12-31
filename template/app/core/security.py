@@ -13,16 +13,19 @@ import hmac
 import io
 import secrets
 import string
+import struct
+import unicodedata
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
 from typing import Any
 from typing import cast
+from urllib.parse import quote
+from urllib.parse import urlencode
 from uuid import UUID
 
 import bcrypt
 import jwt
-import pyotp
 import qrcode
 import qrcode.constants
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -955,16 +958,23 @@ async def verify_apple_identity_token(
 
 
 # TOTP / 2FA Utilities.
-# Uses pyotp for TOTP generation and verification per RFC 6238.
+# RFC 6238 over the standard library rather than a package. The whole
+# algorithm is an HMAC and a truncation, and the code that decides whether
+# a second factor holds is the last place to take on a dependency.
+
+TOTP_DIGITS = 6
+TOTP_PERIOD_SECONDS = 30
 
 
 def generate_totp_secret() -> str:
     """Generate a cryptographically secure base32 TOTP secret.
 
     Returns:
-        Base32-encoded secret string suitable for pyotp.TOTP.
+        32 base32 characters, the 160 bits RFC 4226 recommends. Twenty
+        bytes encode to whole base32 blocks, so there is no padding for an
+        authenticator app to trip on.
     """
-    return pyotp.random_base32()
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii")
 
 
 def build_totp_provisioning_uri(email: str, secret: str) -> str:
@@ -977,8 +987,34 @@ def build_totp_provisioning_uri(email: str, secret: str) -> str:
     Returns:
         otpauth:// URI string for use in authenticator apps.
     """
-    totp = pyotp.TOTP(secret)
-    return totp.provisioning_uri(name=email, issuer_name=settings.PRODUCT_NAME)
+    issuer = settings.PRODUCT_NAME
+    # Spaces as `%20` rather than `+`, which some authenticator apps show
+    # literally in the issuer name.
+    query = urlencode({"secret": secret, "issuer": issuer}).replace("+", "%20")
+    return f"otpauth://totp/{quote(issuer)}:{quote(email)}?{query}"
+
+
+def generate_totp_code(secret: str, at: datetime | None = None) -> str:
+    """Return the code an authenticator app shows for a secret.
+
+    Args:
+        secret: Base32 TOTP secret.
+        at: The moment to compute it for, now when omitted.
+
+    Returns:
+        The 6-digit code for the 30-second step that holds `at`.
+    """
+    moment = at or datetime.now(UTC)
+    return _totp_code(secret, int(moment.timestamp()) // TOTP_PERIOD_SECONDS)
+
+
+def _totp_code(secret: str, step: int) -> str:
+    # Secrets are kept without padding, and `b32decode` wants it back.
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8), casefold=True)
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+    return str(value % 10**TOTP_DIGITS).zfill(TOTP_DIGITS)
 
 
 def generate_totp_qr_data_url(provisioning_uri: str) -> str:
@@ -1017,8 +1053,21 @@ def verify_totp(secret: str, code: str, valid_window: int = 1) -> bool:
     Returns:
         True if code is valid, False otherwise.
     """
-    totp = pyotp.TOTP(secret)
-    return bool(totp.verify(code, valid_window=valid_window))
+    # Full-width digits from some keyboards count as the digits they show.
+    # Anything else that is not six ASCII digits is refused before the
+    # comparison, which raises on non-ASCII text instead of answering.
+    candidate = unicodedata.normalize("NFKC", code)
+    if len(candidate) != TOTP_DIGITS or not candidate.isascii():
+        return False
+    if not candidate.isdigit():
+        return False
+    step = int(datetime.now(UTC).timestamp()) // TOTP_PERIOD_SECONDS
+    matched = False
+    # Every step in the window is compared, so the time taken does not say
+    # which one matched.
+    for offset in range(-valid_window, valid_window + 1):
+        matched |= hmac.compare_digest(candidate, _totp_code(secret, step + offset))
+    return matched
 
 
 def generate_recovery_codes(count: int = 10) -> list[str]:

@@ -9,7 +9,6 @@ from unittest.mock import patch
 from uuid import UUID
 from uuid import uuid4
 
-import pyotp
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +19,7 @@ from app.core.encryption import decrypt
 from app.core.encryption import encrypt
 from app.core.security import generate_password_hash
 from app.core.security import generate_recovery_codes
+from app.core.security import generate_totp_code
 from app.core.security import generate_totp_secret
 from app.core.settings import settings
 from app.core.tenant import tenant_context
@@ -155,7 +155,7 @@ class TestConfirmEnrollment:
         secret = generate_totp_secret()
         encrypted = encrypt(secret)
         user = make_user(totp_secret_encrypted=encrypted)
-        valid_code = pyotp.TOTP(secret).now()
+        valid_code = generate_totp_code(secret)
 
         with (
             patch(
@@ -233,7 +233,7 @@ class TestDisable:
         secret = generate_totp_secret()
         encrypted = encrypt(secret)
         user = make_user(is_2fa_enabled=True, totp_secret_encrypted=encrypted)
-        valid_code = pyotp.TOTP(secret).now()
+        valid_code = generate_totp_code(secret)
 
         with (
             patch(
@@ -269,7 +269,7 @@ class TestVerifyChallenge:
     ) -> None:
         """Valid TOTP code should return the user."""
         secret = decrypt(user_with_secret.totp_secret_encrypted)
-        valid_code = pyotp.TOTP(secret).now()
+        valid_code = generate_totp_code(secret)
 
         with (
             patch.object(
@@ -484,7 +484,7 @@ class TestRegenerateRecoveryCodes:
         secret = generate_totp_secret()
         encrypted = encrypt(secret)
         user = make_user(is_2fa_enabled=True, totp_secret_encrypted=encrypted)
-        valid_code = pyotp.TOTP(secret).now()
+        valid_code = generate_totp_code(secret)
 
         with (
             patch(
