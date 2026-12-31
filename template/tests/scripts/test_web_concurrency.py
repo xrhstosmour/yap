@@ -24,7 +24,7 @@ def _configured_value() -> str:
 
 
 class TestWebConcurrency:
-    """`fastapi run` passes no worker count, so one process serves everything.
+    """The `Dockerfile` passes no worker count, so one process serves everything.
 
     Nothing named the count, so scaling the container's CPU quota bought
     nothing: the extra cores had no process to run on.
