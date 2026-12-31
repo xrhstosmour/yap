@@ -12,9 +12,13 @@ import hashlib
 import io
 import re
 import warnings
+from typing import TYPE_CHECKING
 from typing import Any
 from urllib.parse import quote
 from uuid import UUID
+
+if TYPE_CHECKING:
+    import PIL.Image
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.logging import get_logger
@@ -45,6 +49,12 @@ MAX_IMAGE_PIXELS = 50_000_000
 INLINE_SAFE_MIMETYPES = frozenset(
     {"image/jpeg", "image/png", "image/gif", "image/webp"}
 )
+
+# The one Pillow decoder each image type that gets a thumbnail is read
+# with. Left to itself Pillow guesses the format from the bytes and will
+# open any of the dozens it supports, so an upload declared as a photo
+# could reach a decoder for a format nobody meant to accept.
+_IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 
 # boto3/botocore error codes head_bucket raises when the bucket is missing.
 _BUCKET_NOT_FOUND_CODES = {"404", "NoSuchBucket"}
@@ -119,6 +129,8 @@ def _build_thumbnail(content: bytes, mimetype: str) -> tuple[int, int, bytes]:
             rather than raising `DecompressionBombError`, in that band, so
             the warning is escalated to an exception here to make
             `MAX_IMAGE_PIXELS` the real ceiling rather than double it.
+        PIL.UnidentifiedImageError: If the bytes are not the format
+            `mimetype` declares, see `_open_image`.
     """
     import PIL.Image
 
@@ -131,33 +143,49 @@ def _build_thumbnail(content: bytes, mimetype: str) -> tuple[int, int, bytes]:
     PIL.Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
     with warnings.catch_warnings():
         warnings.simplefilter("error", PIL.Image.DecompressionBombWarning)
-        img = PIL.Image.open(io.BytesIO(content))
+        img = _open_image(content, mimetype)
         width, height = img.size
 
         # Generate thumbnail (800px max dimension).
         thumb = img.copy()
         thumb.thumbnail((800, 800), PIL.Image.LANCZOS)  # type: ignore[attr-defined]
         thumb_buffer = io.BytesIO()
-        thumb_format = "JPEG" if mimetype == "image/jpeg" else "PNG"
-        thumb.save(thumb_buffer, format=thumb_format)
+        # The source's own format, as the thumbnail is stored under the
+        # source's mimetype.
+        thumb.save(thumb_buffer, format=_IMAGE_FORMATS[mimetype])
 
     return width, height, thumb_buffer.getvalue()
 
 
-def strip_image_metadata(content: bytes) -> bytes:
+def _open_image(content: bytes, mimetype: str) -> PIL.Image.Image:
+    """Open `content` with the one decoder its declared type allows.
+
+    Raises:
+        PIL.UnidentifiedImageError: If `mimetype` has no decoder in
+            `_IMAGE_FORMATS`, or the bytes are not that format.
+    """
+    import PIL.Image
+
+    image_format = _IMAGE_FORMATS.get(mimetype)
+    if image_format is None:
+        raise PIL.UnidentifiedImageError(f"No decoder is allowed for '{mimetype}'.")
+    return PIL.Image.open(io.BytesIO(content), formats=[image_format])
+
+
+def strip_image_metadata(content: bytes, mimetype: str) -> bytes:
     """Return an image without its EXIF, the camera's location included.
 
     A phone writes where a photo was taken into it, and the original is
     what other people download. Only re-encoded when there is metadata to
     drop, upright as the orientation tag said, keeping its colour profile.
-    Content PIL cannot read the metadata of, and animations, are returned
-    as they came.
+    Animations are returned as they came.
 
     Raises:
         PIL.Image.DecompressionBombError: If the image decodes to more than
             `MAX_IMAGE_PIXELS`, as `_build_thumbnail` refuses.
-        OSError: If the metadata reads but the pixels do not, a truncated
-            photo, which cannot be stored without keeping its location.
+        OSError: If the bytes are not the format `mimetype` declares, or
+            their metadata or pixels cannot be read. Such an image cannot
+            be stored without the risk of keeping its location.
     """
     import PIL.Image
     import PIL.ImageOps
@@ -165,12 +193,9 @@ def strip_image_metadata(content: bytes) -> bytes:
     PIL.Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
     with warnings.catch_warnings():
         warnings.simplefilter("error", PIL.Image.DecompressionBombWarning)
-        try:
-            image = PIL.Image.open(io.BytesIO(content))
-            exif = image.getexif()
-            frames = getattr(image, "n_frames", 1)
-        except OSError:
-            return content
+        image = _open_image(content, mimetype)
+        exif = image.getexif()
+        frames = getattr(image, "n_frames", 1)
         # Re-encoding an animation would keep only its first frame.
         if not exif or frames > 1:
             return content
@@ -208,8 +233,12 @@ def _attachment_disposition(filename: str | None) -> str:
 
 
 def is_thumbnailable(mimetype: str) -> bool:
-    """Whether a mimetype is an image type that gets a generated thumbnail."""
-    return mimetype.startswith("image/") and mimetype != "image/gif"
+    """Whether a mimetype is an image type that gets a generated thumbnail.
+
+    The same types have their metadata stripped on upload, and are the
+    only ones Pillow decodes at all.
+    """
+    return mimetype in _IMAGE_FORMATS
 
 
 def build_object_key(

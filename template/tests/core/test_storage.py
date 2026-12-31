@@ -422,6 +422,14 @@ class TestIsThumbnailable:
     def test_jpeg_is_thumbnailable(self) -> None:
         assert is_thumbnailable("image/jpeg") is True
 
+    def test_webp_is_thumbnailable(self) -> None:
+        assert is_thumbnailable("image/webp") is True
+
+    @pytest.mark.parametrize("mimetype", ["image/tiff", "image/svg+xml", "image/PNG"])
+    def test_other_image_types_are_not_thumbnailable(self, mimetype: str) -> None:
+        """Only the types with a pinned decoder reach Pillow at all."""
+        assert is_thumbnailable(mimetype) is False
+
     def test_gif_is_not_thumbnailable(self) -> None:
         """GIFs are excluded from thumbnail generation."""
         assert is_thumbnailable("image/gif") is False
@@ -449,6 +457,25 @@ class TestBuildThumbnail:
         assert isinstance(thumbnail_bytes, bytes)
         mock_img.thumbnail.assert_called_once()
 
+    def test_builds_a_webp_thumbnail_for_a_webp(self) -> None:
+        """The thumbnail is stored under the source's mimetype, so it has
+        to be that format too."""
+        output = io.BytesIO()
+        PIL.Image.new("RGBA", (1600, 900)).save(output, format="WEBP")
+
+        width, height, thumbnail = _build_thumbnail(output.getvalue(), "image/webp")
+
+        built = PIL.Image.open(io.BytesIO(thumbnail))
+        assert (width, height) == (1600, 900)
+        assert built.format == "WEBP"
+        assert built.size == (800, 450)
+
+    def test_refuses_an_image_type_it_has_no_decoder_for(self) -> None:
+        """A row whose type has no pinned decoder never reaches Pillow,
+        even when the bytes are a photo Pillow could read."""
+        with pytest.raises(PIL.UnidentifiedImageError, match="image/tiff"):
+            _build_thumbnail(_photo(), "image/tiff")
+
     def test_unprocessable_image_raises(self) -> None:
         """Should propagate the decode error for the caller to handle."""
         with (
@@ -471,7 +498,7 @@ class TestBuildThumbnail:
 
         observed: dict[str, int | None] = {}
 
-        def fake_open(_data: object) -> MagicMock:
+        def fake_open(_data: object, formats: list[str] | None = None) -> MagicMock:
             observed["limit"] = PIL.Image.MAX_IMAGE_PIXELS
             mock_img = MagicMock()
             mock_img.size = (10, 10)
@@ -514,7 +541,7 @@ class TestBuildThumbnail:
 
         import PIL.Image
 
-        def fake_open(_data: object) -> MagicMock:
+        def fake_open(_data: object, formats: list[str] | None = None) -> MagicMock:
             warnings.warn(
                 PIL.Image.DecompressionBombWarning("image too large for cache limit"),
                 stacklevel=1,
@@ -554,33 +581,54 @@ class TestStripImageMetadata:
 
     def test_drops_the_location_and_keeps_the_photo_upright(self) -> None:
         stripped = PIL.Image.open(
-            io.BytesIO(strip_image_metadata(_photo(_located_exif())))
+            io.BytesIO(strip_image_metadata(_photo(_located_exif()), "image/jpeg"))
         )
 
         assert dict(stripped.getexif()) == {}
         assert stripped.size == (2, 4)
 
+    def test_drops_the_location_from_a_webp(self) -> None:
+        photo = PIL.Image.open(io.BytesIO(_photo(_located_exif())))
+        output = io.BytesIO()
+        photo.save(output, format="WEBP", exif=photo.getexif())
+
+        stripped = PIL.Image.open(
+            io.BytesIO(strip_image_metadata(output.getvalue(), "image/webp"))
+        )
+
+        assert stripped.format == "WEBP"
+        assert dict(stripped.getexif()) == {}
+
     def test_returns_a_photo_without_metadata_untouched(self) -> None:
         photo = _photo()
 
-        assert strip_image_metadata(photo) is photo
+        assert strip_image_metadata(photo, "image/jpeg") is photo
 
-    def test_returns_content_it_cannot_read_untouched(self) -> None:
+    def test_refuses_a_photo_declared_as_another_image_type(self) -> None:
+        """Each declared type is read with its own decoder only, so a JPEG
+        declared as a PNG is refused rather than opened by whichever
+        decoder recognises it."""
+        with pytest.raises(PIL.UnidentifiedImageError):
+            strip_image_metadata(_photo(_located_exif()), "image/png")
+
+    def test_refuses_an_image_type_it_has_no_decoder_for(self) -> None:
         content = b"<svg xmlns='http://www.w3.org/2000/svg'/>"
 
-        assert strip_image_metadata(content) is content
+        with pytest.raises(PIL.UnidentifiedImageError, match="image/svg"):
+            strip_image_metadata(content, "image/svg+xml")
 
-    def test_returns_an_image_whose_metadata_cannot_be_read_untouched(self) -> None:
+    def test_refuses_an_image_whose_metadata_cannot_be_read(self) -> None:
         content = b"\x89PNG\r\n\x1a\n" + b"cut short"
 
-        assert strip_image_metadata(content) is content
+        with pytest.raises(OSError, match="Truncated"):
+            strip_image_metadata(content, "image/png")
 
     def test_refuses_a_located_photo_whose_pixels_are_cut_short(self) -> None:
         photo = _photo(_located_exif(), size=(64, 64))
         truncated = photo[: photo.index(b"\xff\xda") + 16]
 
         with pytest.raises(OSError, match="truncated"):
-            strip_image_metadata(truncated)
+            strip_image_metadata(truncated, "image/jpeg")
 
 
 class TestUploadObject:

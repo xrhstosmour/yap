@@ -82,6 +82,13 @@ def generate_thumbnail_task(self, file_id: str) -> dict:
                         "thumbnail_decompression_bomb_rejected", file_id=file_id
                     )
                     return {"status": "rejected", "reason": "decompression_bomb"}
+                except OSError:
+                    # Bytes that are not the declared format, or are cut
+                    # short, and a row whose type no longer gets a decoder.
+                    # Deterministic for the same reason as above. Storage
+                    # failures happen outside this `try` and still retry.
+                    logger.warning("thumbnail_unreadable_rejected", file_id=file_id)
+                    return {"status": "rejected", "reason": "unreadable"}
 
                 # Keyed off the record's own uploader and tenant, not the
                 # context: this runs inside `system_context()`, so the

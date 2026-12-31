@@ -185,8 +185,32 @@ class TestGenerateThumbnailTask:
             "reason": "decompression_bomb",
         }
 
+    def test_rejects_bytes_that_are_not_the_declared_image_without_retry(
+        self, mock_session_factory: AsyncMock
+    ) -> None:
+        """Bytes the declared type's decoder cannot read fail the same way
+        on every attempt, so they are reported rather than retried."""
+        record = _make_file_record()
+        mock_repository = MagicMock()
+        mock_repository.get = AsyncMock(return_value=record)
+
+        with (
+            patch(
+                "app.repositories.file_repository.FileRepository",
+                return_value=mock_repository,
+            ),
+            patch(
+                "app.core.storage.download_object",
+                new=AsyncMock(return_value=b"GIF89a not a png"),
+            ),
+        ):
+            result = generate_thumbnail_task.apply(kwargs={"file_id": str(record.id)})
+
+        assert result.successful()
+        assert result.result == {"status": "rejected", "reason": "unreadable"}
+
     def test_retries_on_failure(self, mock_session_factory: AsyncMock) -> None:
-        """Should retry when downloading or building the thumbnail fails."""
+        """Should retry when the original cannot be downloaded."""
         record = _make_file_record()
         mock_repository = MagicMock()
         mock_repository.get = AsyncMock(return_value=record)

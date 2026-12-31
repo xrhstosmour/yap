@@ -22,6 +22,13 @@ from app.services.file_service import FileTypeMismatchError
 PNG_MAGIC_BYTES = b"\x89PNG\r\n\x1a\n" + b"rest of a fake png"
 
 
+def _png() -> bytes:
+    """A real PNG, for a test whose upload reaches the metadata strip."""
+    output = io.BytesIO()
+    PIL.Image.new("RGB", (2, 2)).save(output, format="PNG")
+    return output.getvalue()
+
+
 @pytest.fixture
 def mock_session() -> MagicMock:
     session = MagicMock()
@@ -213,7 +220,7 @@ class TestUpload:
         mock_file = MagicMock()
         mock_file.filename = "photo.png"
         mock_file.content_type = "image/png"
-        mock_file.read = AsyncMock(side_effect=[PNG_MAGIC_BYTES, b""])
+        mock_file.read = AsyncMock(side_effect=[_png(), b""])
 
         service.file_repository.get_by_content_hash = AsyncMock(return_value=None)
         new_record = File(
@@ -365,6 +372,34 @@ class TestUpload:
             await service.upload(mock_file, user)
 
         service.file_repository.create_or_increment.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("filename", "mimetype"),
+        [
+            ("photo.tiff", "image/tiff"),
+            ("photo.heic", "image/heic"),
+            ("photo.png", "image/PNG"),
+        ],
+    )
+    async def test_refuses_an_image_type_whose_metadata_it_cannot_strip(
+        self, service: FileService, filename: str, mimetype: str
+    ) -> None:
+        """Only images whose location can be stripped are stored. Any other
+        image type would keep the GPS its camera wrote into it."""
+        user = make_user()
+        mock_file = MagicMock()
+        mock_file.filename = filename
+        mock_file.content_type = mimetype
+        mock_file.read = AsyncMock(side_effect=[PNG_MAGIC_BYTES, b""])
+
+        with (
+            patch("app.services.file_service.upload_file") as mock_upload,
+            pytest.raises(FileTypeMismatchError, match="not accepted"),
+        ):
+            await service.upload(mock_file, user)
+
+        mock_upload.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_allows_content_without_a_known_signature(
