@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
-import pyotp
 import pytest
 
 from app.core.encryption import encrypt
 from app.core.security import generate_password_hash
+from app.core.security import generate_totp_code
 from app.core.security import generate_totp_secret
 from app.core.security import generate_unusable_password_hash
 from app.services.reauthentication import REAUTH_WINDOW_SECONDS
@@ -107,7 +107,7 @@ class TestTwoFactorAccount:
         user, secret = self._enrolled()
 
         await require_fresh_proof(
-            MagicMock(), user, None, pyotp.TOTP(secret).now(), None
+            MagicMock(), user, None, generate_totp_code(secret), None
         )
 
     @pytest.mark.asyncio
@@ -174,7 +174,7 @@ class TestTwoFactorAccountWithPassword:
             MagicMock(),
             user,
             "correct-password",
-            pyotp.TOTP(secret).now(),
+            generate_totp_code(secret),
             None,
             with_password=True,
         )
@@ -197,7 +197,7 @@ class TestTwoFactorAccountWithPassword:
                 MagicMock(),
                 user,
                 password,
-                pyotp.TOTP(secret).now(),
+                generate_totp_code(secret),
                 None,
                 with_password=True,
             )
@@ -224,5 +224,10 @@ class TestTwoFactorAccountWithPassword:
         user.hashed_password = generate_unusable_password_hash()
 
         await require_fresh_proof(
-            MagicMock(), user, None, pyotp.TOTP(secret).now(), None, with_password=True
+            MagicMock(),
+            user,
+            None,
+            generate_totp_code(secret),
+            None,
+            with_password=True,
         )

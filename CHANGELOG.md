@@ -68,6 +68,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Remove the `pyotp` dependency and compute TOTP codes in `app/core/security.py` with the standard library, the same codes, secrets and `otpauth://` URIs as before, so enrolled authenticators keep working, and add `generate_totp_code` for tests that need the current code
 - Install `fastapi` with `uvicorn[standard]`, `python-multipart` and the two `OpenTelemetry` packages it traces through, in place of its `standard` extra, leaving out `fastapi-cli`, `fastapi-cloud-cli` and the terminal libraries they pulled in, and serve the app with `uvicorn` in `start.sh` and the `Dockerfile`
 - Remove `app/backend_pre_start.py` and the direct `tenacity` dependency, nothing ran the script
 - Update `FastAPI` to 0.168.3, `SQLModel` to 0.0.51 and `Typer` to 0.29.4, and store every timestamp column as `timestamptz` through migration `20261218153507973`, since `SQLModel` now refuses a naive `datetime` on write, so API responses carry a UTC offset on every stored time and a project's own naive `timestamp` columns need the same migration

@@ -10,7 +10,6 @@ from unittest.mock import MagicMock
 from uuid import UUID
 from uuid import uuid7
 
-import pyotp
 import pytest
 from httpx import ASGITransport
 from httpx import AsyncClient
@@ -19,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.encryption import encrypt
 from app.core.security import create_access_token
 from app.core.security import generate_password_hash
+from app.core.security import generate_totp_code
 from app.core.security import generate_totp_secret
 from app.core.security import generate_unusable_password_hash
 from app.core.security import verify_password
@@ -575,7 +575,7 @@ class TestUsersUpdateMe:
             json={
                 "email": "2fa-ok-new@{{ project_slug }}.com",
                 "current_password": "password123",
-                "totp_code": pyotp.TOTP(secret).now(),
+                "totp_code": generate_totp_code(secret),
             },
         )
 
@@ -606,7 +606,7 @@ class TestUsersUpdateMe:
             json={
                 "email": "2fa-wrong-new@{{ project_slug }}.com",
                 "current_password": "not-the-password",
-                "totp_code": pyotp.TOTP(secret).now(),
+                "totp_code": generate_totp_code(secret),
             },
         )
 
@@ -667,7 +667,7 @@ class TestUsersUpdateMe:
             json={
                 "current_password": "password123",
                 "new_password": "newpassword123",
-                "totp_code": pyotp.TOTP(secret).now(),
+                "totp_code": generate_totp_code(secret),
             },
         )
 

@@ -764,21 +764,20 @@ class TestTOTP:
 
     def test_verify_totp_correct_code_returns_true(self) -> None:
         """verify_totp with the current correct code should return True."""
-        import pyotp
-
+        from app.core.security import generate_totp_code
+        from app.core.security import generate_totp_secret
         from app.core.security import verify_totp
 
-        secret = pyotp.random_base32()
-        code = pyotp.TOTP(secret).now()
+        secret = generate_totp_secret()
+        code = generate_totp_code(secret)
         assert verify_totp(secret, code) is True
 
     def test_verify_totp_wrong_code_returns_false(self) -> None:
         """verify_totp with an incorrect code should return False."""
-        import pyotp
-
+        from app.core.security import generate_totp_secret
         from app.core.security import verify_totp
 
-        secret = pyotp.random_base32()
+        secret = generate_totp_secret()
         # Generate a code that's definitely wrong (out of valid_window).
         assert verify_totp(secret, "000000") is False
 
@@ -794,7 +793,7 @@ class TestTOTP:
         from urllib.parse import quote
 
         assert uri.startswith("otpauth://totp/")
-        # pyotp URL-encodes the name/email in the URI.
+        # The account name is URL-encoded in the URI path.
         assert quote(email) in uri
         assert "issuer" in uri.lower()
 

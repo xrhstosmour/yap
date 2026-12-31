@@ -10,7 +10,6 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 from uuid import UUID
 
-import pyotp
 import pytest
 from httpx import ASGITransport
 from httpx import AsyncClient
@@ -21,6 +20,7 @@ from app.core.encryption import encrypt
 from app.core.security import TokenRateLimitError
 from app.core.security import create_access_token
 from app.core.security import create_refresh_token
+from app.core.security import generate_totp_code
 from app.core.security import generate_totp_secret
 from app.core.security import verify_password
 from app.core.settings import settings
@@ -464,7 +464,7 @@ class TestChangePassword:
             json={
                 "current_password": "password123",
                 "new_password": "newpassword123",
-                "totp_code": pyotp.TOTP(secret).now(),
+                "totp_code": generate_totp_code(secret),
             },
             headers={"Authorization": f"Bearer {create_access_token(subject=user.id)}"},
         )
@@ -493,7 +493,7 @@ class TestChangePassword:
             json={
                 "current_password": "not-the-password",
                 "new_password": "newpassword123",
-                "totp_code": pyotp.TOTP(secret).now(),
+                "totp_code": generate_totp_code(secret),
             },
             headers={"Authorization": f"Bearer {create_access_token(subject=user.id)}"},
         )
@@ -521,7 +521,7 @@ class TestTwoFactorDisable:
             RegisterRequest(email="off-wrong@{{ project_slug }}.com", password="password123")
         )
         secret = await _turn_on_2fa(auth_service, user.id)
-        wrong = "000000" if pyotp.TOTP(secret).now() != "000000" else "111111"
+        wrong = "000000" if generate_totp_code(secret) != "000000" else "111111"
 
         response = await client.request(
             "DELETE",
