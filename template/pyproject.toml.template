@@ -16,7 +16,15 @@ dependencies = [
     # nothing in production runs.
     "opentelemetry-sdk>=1.44.0",
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
-    "uvicorn[standard]>=0.58.0",
+    # The parts of the `standard` extra production runs, named one by one:
+    # `websockets` for the WebSocket routes, `uvloop` and `httptools` for
+    # speed. The extra also brings `watchfiles`, which only `--reload`
+    # uses and sits in `dev`, and `pyyaml`, for a YAML log configuration
+    # nothing here passes.
+    "uvicorn>=0.58.0",
+    "websockets>=17.4",
+    "uvloop>=0.24.0; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'",
+    "httptools>=0.9.0",
     "python-multipart>=0.0.18",
     "sqlmodel>=0.0.51",
     "greenlet>=3.1.1",
@@ -58,6 +66,9 @@ dev = [
     "pytest-asyncio>=0.25.0",
     "pytest-cov>=6.0.0",
     "pytest-xdist>=3.6.0",
+    # What `uvicorn --reload` in `start.sh` watches files with, it falls
+    # back to polling without it.
+    "watchfiles>=1.3.0",
     "mypy>=1.14.0",
     "ruff>=0.8.0",
     "pre-commit>=4.0.0",
