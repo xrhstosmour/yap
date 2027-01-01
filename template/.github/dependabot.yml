@@ -1,0 +1,13 @@
+# `Pillow` decodes every uploaded image, so a new release is worth a pull
+# request the week it lands. The template does not sync `uv.lock`, so without
+# this a project keeps the `Pillow` it was generated with. Every other package
+# moves when the project relocks. A nested project drops `.github`, so this
+# reaches only a project at the root of its repository.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: pillow
