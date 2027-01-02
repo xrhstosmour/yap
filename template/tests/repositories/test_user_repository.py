@@ -129,10 +129,10 @@ class TestUserRepository:
         assert found.id == older.id
 
     @pytest.mark.anyio
-    async def test_get_by_username_folds_accents_and_case(
+    async def test_a_handle_is_held_in_any_spelling(
         self, session: AsyncSession
     ) -> None:
-        """get_by_username() should resolve any spelling of the handle.
+        """get_username_holder() should resolve any spelling of the handle.
 
         The lookup is what keeps a handle from being claimed twice, so it
         has to match the way a person would read it, not byte for byte.
@@ -150,16 +150,14 @@ class TestUserRepository:
             username="Thanásis",
         )
 
-        found = await repo.get_by_username("thanasis")
+        found = await repo.get_username_holder("thanasis")
 
         assert found is not None
         assert found.username == "Thanásis"
 
     @pytest.mark.anyio
-    async def test_get_by_username_returns_none_for_unknown(
-        self, session: AsyncSession
-    ) -> None:
-        """get_by_username() should return None for a free handle.
+    async def test_nobody_holds_a_free_handle(self, session: AsyncSession) -> None:
+        """get_username_holder() should return None for a free handle.
 
         Args:
             session: Async database session fixture.
@@ -169,7 +167,7 @@ class TestUserRepository:
         """
         repo = UserRepository(session)
 
-        assert await repo.get_by_username("nobody") is None
+        assert await repo.get_username_holder("nobody") is None
 
     @pytest.mark.anyio
     async def test_get_by_email_returns_none_for_unknown(
@@ -244,22 +242,44 @@ class TestUserRepository:
         assert exists is False
 
     @pytest.mark.anyio
-    async def test_a_deleted_account_frees_its_email_and_handle(
+    async def test_a_deleted_account_frees_its_email(
         self, session: AsyncSession
     ) -> None:
-        """The lookups call both free, so the database has to accept them."""
+        """The lookup calls it free, so the database has to accept it."""
         repo = UserRepository(session)
         with system_context():
             deleted = await repo.create_user(
-                email="again@example.com", password_hash="hash", username="again"
+                email="again@example.com", password_hash="hash"
             )
             await repo.delete(deleted.id)
 
             user = await repo.create_user(
-                email="again@example.com", password_hash="hash", username="again"
+                email="again@example.com", password_hash="hash"
             )
 
         assert user.id != deleted.id
+
+    @pytest.mark.anyio
+    async def test_a_deleted_account_keeps_its_handle(
+        self, session: AsyncSession
+    ) -> None:
+        """Whoever took it would pass as the person who left."""
+        repo = UserRepository(session)
+        with system_context():
+            deleted = await repo.create_user(
+                email="gone@example.com", password_hash="hash", username="Gone"
+            )
+            await repo.delete(deleted.id)
+
+            holder = await repo.get_username_holder("gone")
+            assert holder is not None
+            assert holder.id == deleted.id
+
+            # Two requests at once both pass the lookup, the index does not.
+            with pytest.raises(IntegrityError, match="uq_users_username_normalized"):
+                await repo.create_user(
+                    email="taker@example.com", password_hash="hash", username="gone"
+                )
 
     @pytest.mark.anyio
     async def test_two_spellings_of_one_handle_cannot_both_land(
@@ -272,9 +292,7 @@ class TestUserRepository:
                 email="first@example.com", password_hash="hash", username="Maria"
             )
 
-            with pytest.raises(
-                IntegrityError, match="uq_users_username_normalized_live"
-            ):
+            with pytest.raises(IntegrityError, match="uq_users_username_normalized"):
                 await repo.create_user(
                     email="second@example.com", password_hash="hash", username="maría"
                 )

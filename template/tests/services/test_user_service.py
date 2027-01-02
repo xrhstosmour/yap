@@ -19,6 +19,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
+from app.core.encryption import crypto
 from app.core.security import TokenRateLimitError
 from app.core.security import generate_unusable_password_hash
 from app.core.tenant import system_context
@@ -350,7 +351,8 @@ class TestDeleteMeErasure:
             user = await user_service.create(
                 UserCreate(email="leaving@example.com", password="password123")
             )
-            user.username = "leaving"
+            user.username = "Leaving"
+            user.username_normalized = "leaving"
             photo = File(
                 filename="photo.png",
                 mimetype="image/png",
@@ -384,6 +386,8 @@ class TestDeleteMeErasure:
             ).all()
 
         assert user.username is None
+        assert user.username_normalized is None
+        assert user.erased_username_hash == crypto.hash_for_search("leaving")
         assert photo.deleted_at is not None
         assert {call.kwargs["object_key"] for call in removed.await_args_list} == {
             photo.object_key,
@@ -533,6 +537,8 @@ def _make_user_mock(**overrides: object) -> MagicMock:
     user.is_active = True
     user.is_verified = False
     user.pending_email = None
+    user.username_normalized = None
+    user.erased_username_hash = None
     user.token_version = 1
     user.tenant_id = uuid4()
     user.created_at = datetime.now(UTC)
@@ -1106,6 +1112,7 @@ class TestDeleteMe:
         assert data["totp_confirmed_at"] is None
         assert data["username"] is None
         assert data["username_normalized"] is None
+        assert data["erased_username_hash"] is None
         assert data["avatar_file_id"] is None
         assert "token_version" in data
 

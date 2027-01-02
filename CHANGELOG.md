@@ -114,7 +114,8 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Free the email and handle of a deleted account, the slug of a deleted tenant and the name of a deleted flag, which the lookups already called free while the plain unique constraints failed the insert, by counting live rows only
+- Free the email of a deleted account, the slug of a deleted tenant and the name of a deleted flag, which the lookups already called free while the plain unique constraints failed the insert, by counting live rows only
+- Keep the username of a deleted account reserved, where somebody else could take it and pass as the person who left, by counting deleted rows in its unique index and keeping a hash of it in `erased_username_hash` when the owner erases the account. Accounts erased earlier left no trace, so their usernames stay free
 - Keep handles unique on `username_normalized`, where two spellings of one handle claimed at the same moment both landed
 - Keep the seed from failing, and from bringing a deleted superuser back, when `FIRST_SUPERUSER_EMAIL` is on more than one row
 - Check the outbox status and retry count, and the file size and reference count, in the database, where only the code did

@@ -61,6 +61,21 @@ class TestResolveUsernameChange:
             await resolve_username_change(users, other.id, "anna")
 
     @pytest.mark.asyncio
+    async def test_refuses_the_handle_of_an_erased_account(
+        self,
+        session: AsyncSession,
+    ) -> None:
+        """Its row no longer names the handle, and it is still taken."""
+        erased = await _account(session, "erased@example.com", "Anná")
+        other = await _account(session, "other@example.com")
+        users = UserRepository(cast(AsyncSession, session))
+        with system_context():
+            await UserService(cast(AsyncSession, session)).delete_me(erased)
+
+        with pytest.raises(UsernameTakenError):
+            await resolve_username_change(users, other.id, "anna")
+
+    @pytest.mark.asyncio
     async def test_padding_does_not_make_a_new_handle(
         self,
         session: AsyncSession,

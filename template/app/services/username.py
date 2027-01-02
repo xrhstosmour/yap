@@ -15,7 +15,7 @@ from app.repositories.user_repository import UserRepository
 
 
 class UsernameTakenError(Exception):
-    """Raised when somebody else already holds the requested handle."""
+    """Raised when the requested handle belongs to another account."""
 
 
 async def resolve_username_change(
@@ -39,10 +39,11 @@ async def resolve_username_change(
         The handle and its normalized form, ready to merge into an update.
 
     Raises:
-        UsernameTakenError: If another account already holds it.
+        UsernameTakenError: If another account holds it, or held it until
+            it was deleted.
     """
     handle = username.strip()
-    holder = await users.get_by_username(handle)
+    holder = await users.get_username_holder(handle)
     if holder is not None and holder.id != user_id:
         message = "That username is taken"
         raise UsernameTakenError(message)
