@@ -68,6 +68,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Give `_apply_tenant_filter()` and `_apply_soft_delete_filter()` the type of the query they are handed, where they returned `Any`, so the type checker follows a query through them, and an override keeps the same signature
 - Query through the `AsyncSession` of `SQLModel` and its `exec()`, and import from `sqlmodel` every name it exports, so a project that overrides a base repository method with a `select()` from `sqlalchemy` must take it from `sqlmodel`, or `exec()` returns rows in place of models
 - Stop storing the address a provider returns and drop `oauth_accounts.provider_email` through migration `20270102004924188`, a plain-text copy nothing read, so drop it from any query of your own first, and expect a sign-in through a provider to fail on containers of the earlier release between the migration and their replacement
 - Drop four indexes another one covers, `user_id` of `oauth_accounts`, `notification_preferences` and `device_tokens`, and `provider` of `oauth_accounts`
