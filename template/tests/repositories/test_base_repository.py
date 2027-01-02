@@ -7,8 +7,8 @@ from uuid import UUID
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import UUID as SA_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import UUID as SA_UUID
 from sqlmodel import Field
 from sqlmodel import SQLModel
 from sqlmodel import select

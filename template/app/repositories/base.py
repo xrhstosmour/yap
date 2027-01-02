@@ -20,12 +20,12 @@ from typing import TypeVar
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapper
 from sqlmodel import SQLModel
 from sqlmodel import and_
 from sqlmodel import func
+from sqlmodel import inspect
 from sqlmodel import select
 
 from app.core import SYSTEM_TENANT_ID

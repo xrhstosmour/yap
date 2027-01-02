@@ -13,11 +13,11 @@ from unittest.mock import patch
 import pytest
 import sentry_sdk
 from sentry_sdk.envelope import Envelope
-from sqlalchemy import create_engine
 from sqlalchemy import event
 from sqlalchemy import make_url
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import create_engine
+from sqlmodel import text
 
 # init_db
 

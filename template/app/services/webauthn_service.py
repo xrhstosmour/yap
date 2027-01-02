@@ -16,9 +16,9 @@ from typing import Any
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import delete
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import delete
+from sqlmodel import select
 from webauthn import generate_authentication_options
 from webauthn import generate_registration_options
 from webauthn import verify_authentication_response

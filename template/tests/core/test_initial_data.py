@@ -11,11 +11,11 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import func
 from sqlalchemy.engine import URL
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
+from sqlmodel import func
 from sqlmodel import select
 
 from app.core import SYSTEM_TENANT_ID

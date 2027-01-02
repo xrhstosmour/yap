@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import Index
 from sqlmodel import Field
+from sqlmodel import Index
 
 from app.models.base import BaseModel
 

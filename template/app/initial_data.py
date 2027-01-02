@@ -5,8 +5,8 @@ import logging
 import os
 
 from psycopg import sql as psycopg_sql
-from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
+from sqlmodel import create_engine
 from sqlmodel import select
 from sqlmodel import text
 

@@ -13,11 +13,11 @@ from typing import Any
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import select
+from sqlmodel import update
 
 from app.core.logging import get_logger
 from app.models.audit_log import AuditAction

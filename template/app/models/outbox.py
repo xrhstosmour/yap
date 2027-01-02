@@ -27,11 +27,11 @@ from typing import Any
 from uuid import UUID
 from uuid import uuid7
 
-from sqlalchemy import JSON
-from sqlalchemy import CheckConstraint
-from sqlalchemy import Index
-from sqlalchemy import delete
+from sqlmodel import JSON
+from sqlmodel import CheckConstraint
 from sqlmodel import Field
+from sqlmodel import Index
+from sqlmodel import delete
 from sqlmodel import select
 
 from app.core.tenant import get_current_tenant_id

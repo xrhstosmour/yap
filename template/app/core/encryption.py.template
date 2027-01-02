@@ -45,9 +45,9 @@ from typing import Any
 
 from cryptography.fernet import Fernet
 from cryptography.fernet import MultiFernet
-from sqlalchemy import String
-from sqlalchemy import inspect
-from sqlalchemy.types import TypeDecorator
+from sqlmodel import String
+from sqlmodel import TypeDecorator
+from sqlmodel import inspect
 
 
 class CryptoService:

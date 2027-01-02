@@ -14,8 +14,8 @@ import ast
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import text
 
 VERSIONS = Path(__file__).resolve().parents[2] / "migrations" / "versions"
 

@@ -7,10 +7,10 @@ from uuid import UUID
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import delete
+from sqlmodel import select
 
 from app.core.tenant import tenant_context
 from app.models.file import File

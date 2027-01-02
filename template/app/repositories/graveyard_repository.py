@@ -113,7 +113,7 @@ class GraveyardRepository:
         Returns:
             Number of entries purged.
         """
-        from sqlalchemy import delete as sa_delete
+        from sqlmodel import delete as sa_delete
 
         cutoff = datetime.now(UTC) - timedelta(days=retention_days)
 

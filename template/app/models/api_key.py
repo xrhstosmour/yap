@@ -11,10 +11,10 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import JSON
-from sqlalchemy import Index
 from sqlalchemy.orm import relationship
+from sqlmodel import JSON
 from sqlmodel import Field
+from sqlmodel import Index
 from sqlmodel import Relationship
 
 from app.models.base import BaseModel

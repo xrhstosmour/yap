@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import JSON
+from sqlmodel import JSON
 from sqlmodel import Field
 
 from app.models.base import BaseModel

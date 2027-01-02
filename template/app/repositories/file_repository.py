@@ -9,10 +9,10 @@ from typing import Any
 from uuid import UUID
 from uuid import uuid7
 
-from sqlalchemy import case
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import case
+from sqlmodel import select
 
 from app.core.logging import get_logger
 from app.core.tenant import get_current_tenant_id
@@ -221,7 +221,7 @@ class FileRepository(BaseRepository[File]):
             content_hash: SHA-256 hash of the content.
             uploaded_by: Owner of the row to increment.
         """
-        from sqlalchemy import update
+        from sqlmodel import update
 
         tenant_id = get_current_tenant_id()
         await self.session.execute(
@@ -245,8 +245,8 @@ class FileRepository(BaseRepository[File]):
         leaving the count too high, or a caller purging the shared blob
         too early. Mirrors the already-atomic ``increment_reference_count``.
         """
-        from sqlalchemy import func
-        from sqlalchemy import update
+        from sqlmodel import func
+        from sqlmodel import update
 
         statement = (
             update(File)

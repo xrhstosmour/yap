@@ -14,8 +14,8 @@ from uuid import uuid7
 import httpx
 import pytest
 from jwt import InvalidTokenError
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
 
 from app.core.encryption import crypto
 from app.core.security import TokenRateLimitError

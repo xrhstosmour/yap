@@ -8,9 +8,9 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
+from sqlmodel import update
 
 from app.core.tenant import system_context
 from app.core.tenant import tenant_context

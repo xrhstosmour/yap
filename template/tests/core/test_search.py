@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import column
+from sqlmodel import column
 
 from app.core.search import SearchMode
 from app.core.search import build_fts_condition

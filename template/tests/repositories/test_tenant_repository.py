@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import text
 
 from app.models.tenant import Tenant
 from app.repositories.tenant_repository import TenantRepository

@@ -75,7 +75,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
         Args:
             key_id: API key ID
         """
-        from sqlalchemy import update
+        from sqlmodel import update
 
         await self.session.execute(
             update(APIKey)
@@ -94,7 +94,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
             key_id: API key ID
             key_hash: The new stored hash
         """
-        from sqlalchemy import update
+        from sqlmodel import update
 
         await self.session.execute(
             update(APIKey)
@@ -127,7 +127,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
         Returns:
             Count of keys revoked.
         """
-        from sqlalchemy import update
+        from sqlmodel import update
 
         now = datetime.now(UTC)
         statement = (
@@ -208,7 +208,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
         Returns:
             Count of keys deactivated
         """
-        from sqlalchemy import update
+        from sqlmodel import update
 
         now = datetime.now(UTC)
 

@@ -13,10 +13,10 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
-from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import delete as sa_delete
+from sqlmodel import select
+from sqlmodel import update as sa_update
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.email import mask_email
