@@ -120,8 +120,8 @@ class TestGetCurrentUser:
         assert request.state.user_id == user.id
 
     @pytest.mark.asyncio
-    async def test_invalid_token_raises_403(self) -> None:
-        """Should raise 403 when token is invalid (InvalidTokenError)."""
+    async def test_invalid_token_raises_401(self) -> None:
+        """Should raise 401 when token is invalid (InvalidTokenError)."""
         request = _mock_request()
         session = AsyncMock()
 
@@ -136,11 +136,11 @@ class TestGetCurrentUser:
                     request=request,
                 )
 
-        assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
-    async def test_expired_token_raises_403(self) -> None:
-        """Should raise 403 when token is expired."""
+    async def test_expired_token_raises_401(self) -> None:
+        """Should raise 401 when token is expired."""
         request = _mock_request()
         session = AsyncMock()
 
@@ -155,11 +155,11 @@ class TestGetCurrentUser:
                     request=request,
                 )
 
-        assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
-    async def test_nonexistent_user_raises_404(self) -> None:
-        """Should raise 404 when user ID from token is not in DB."""
+    async def test_nonexistent_user_raises_401(self) -> None:
+        """Should raise 401 when user ID from token is not in DB."""
         request = _mock_request()
         session = AsyncMock()
 
@@ -176,7 +176,7 @@ class TestGetCurrentUser:
                     request=request,
                 )
 
-        assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
     async def test_inactive_user_raises_403(self) -> None:
@@ -204,8 +204,8 @@ class TestGetCurrentUser:
         assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
 
     @pytest.mark.asyncio
-    async def test_token_version_mismatch_raises_403(self) -> None:
-        """Should raise 403 when token_version doesn't match user's."""
+    async def test_token_version_mismatch_raises_401(self) -> None:
+        """Should raise 401 when token_version doesn't match user's."""
         user = _make_user(token_version=5)
         request = _mock_request()
         session = AsyncMock()
@@ -226,11 +226,11 @@ class TestGetCurrentUser:
                     request=request,
                 )
 
-        assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
-    async def test_blacklisted_token_raises_403(self) -> None:
-        """Should raise 403 when token jti is blacklisted."""
+    async def test_blacklisted_token_raises_401(self) -> None:
+        """Should raise 401 when token jti is blacklisted."""
         request = _mock_request()
         session = AsyncMock()
 
@@ -255,11 +255,11 @@ class TestGetCurrentUser:
                     request=request,
                 )
 
-        assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
-    async def test_wrong_token_type_raises_403(self) -> None:
-        """Should raise 403 when token type is not 'access'."""
+    async def test_wrong_token_type_raises_401(self) -> None:
+        """Should raise 401 when token type is not 'access'."""
         request = _mock_request()
         session = AsyncMock()
 
@@ -274,7 +274,7 @@ class TestGetCurrentUser:
                     request=request,
                 )
 
-        assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
     async def test_sets_tenant_context_when_user_has_tenant(self) -> None:
@@ -724,8 +724,8 @@ class TestGetCurrentUserUncovered:
     """Tests for get_current_user paths not covered by main test class."""
 
     @pytest.mark.asyncio
-    async def test_missing_sub_in_payload_raises_403(self) -> None:
-        """Should raise 403 when token payload has no 'sub' claim."""
+    async def test_missing_sub_in_payload_raises_401(self) -> None:
+        """Should raise 401 when token payload has no 'sub' claim."""
         request = _mock_request()
         session = AsyncMock()
 
@@ -740,7 +740,7 @@ class TestGetCurrentUserUncovered:
                     request=request,
                 )
 
-        assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+        assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
     @pytest.mark.asyncio
     async def test_calls_check_user_rate_limit(self) -> None:
