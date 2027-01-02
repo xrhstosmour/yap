@@ -20,6 +20,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.email import mask_email
+from app.core.encryption import crypto
 from app.core.encryption import encrypted_column_names
 from app.core.logging import get_logger
 from app.core.security import TokenRateLimitError
@@ -523,7 +524,8 @@ class UserService:
         """Self-service account deletion (GDPR Article 17).
 
         Revokes all API keys, anonymizes personal fields (email, phone,
-        full_name, hashed_password, username, avatar), clears 2FA (TOTP
+        full_name, hashed_password, username, avatar), keeping only a hash
+        of the username so nobody else can take it, clears 2FA (TOTP
         secret, recovery codes, WebAuthn credentials), deletes every file
         the account uploaded along with its stored bytes, drops the email
         from the account's audit entries, unlinks every OAuth provider and
@@ -614,9 +616,15 @@ class UserService:
                     "totp_confirmed_at": None,
                     "token_version": User.token_version + 1,
                     # A handle and a face identify a person as surely as an
-                    # email does, and the handle would otherwise stay taken.
+                    # email does. The hash keeps the handle from going to
+                    # somebody who would pass as its owner.
                     "username": None,
                     "username_normalized": None,
+                    "erased_username_hash": (
+                        crypto.hash_for_search(user.username_normalized)
+                        if user.username_normalized
+                        else user.erased_username_hash
+                    ),
                     "avatar_file_id": None,
                 },
             )

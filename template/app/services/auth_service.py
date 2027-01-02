@@ -304,7 +304,9 @@ class AuthService:
 
         # Claim the handle before creating anything, so a taken one fails
         # the request rather than leaving an account with no handle behind.
-        if data.username and await self.user_repository.get_by_username(data.username):
+        if data.username and await self.user_repository.get_username_holder(
+            data.username
+        ):
             raise UsernameAlreadyExistsError("That username is taken")
 
         # Create user.

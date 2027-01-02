@@ -62,6 +62,8 @@ class User(BaseModel, table=True):
         username: Unique handle other people find and mention this user by.
         username_normalized: Accent-folded lowercase form of `username`,
             used for the uniqueness check and for fuzzy handle search.
+        erased_username_hash: HMAC-SHA256 hash of the handle an erased
+            account held, which keeps it reserved once the handle is gone.
         bio: Short free-text description the user writes about themselves.
         avatar_file_id: The file holding this user's avatar, if any.
         phone: Phone number in E.164 format. Encrypted at rest, same
@@ -100,8 +102,8 @@ class User(BaseModel, table=True):
     __tablename__ = "users"  # pyright: ignore[reportAssignmentType]
 
     __table_args__ = (
-        # Live accounts only, so an address or a handle is free again once
-        # its account is deleted, which is what the lookups already answer.
+        # Live accounts only, so an address is free again once its account
+        # is deleted, which is what the lookups already answer.
         Index(
             "uq_users_email_hash_live",
             "email_hash",
@@ -109,12 +111,18 @@ class User(BaseModel, table=True):
             postgresql_where=text("deleted_at IS NULL"),
         ),
         # On the folded form, so two spellings of one handle cannot both
-        # land when they are claimed at the same moment.
+        # land when they are claimed at the same moment. Deleted accounts
+        # count too: whoever took the handle of one would pass as its owner.
         Index(
-            "uq_users_username_normalized_live",
+            "uq_users_username_normalized",
             "username_normalized",
             unique=True,
-            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        # Not unique: an erasure must never fail because of it.
+        Index(
+            "ix_users_erased_username_hash",
+            "erased_username_hash",
+            postgresql_where=text("erased_username_hash IS NOT NULL"),
         ),
         # Handle search matches partial and misspelt input, so it needs
         # trigrams rather than the plain index a unique constraint gives.
@@ -169,6 +177,14 @@ class User(BaseModel, table=True):
         default=None,
         nullable=True,
         max_length=32,
+    )
+
+    # Written once, by the erasure that clears the handle, and never read
+    # back as a name: it only answers whether a handle was ever taken.
+    erased_username_hash: str | None = Field(
+        default=None,
+        nullable=True,
+        max_length=64,
     )
 
     bio: str | None = Field(default=None, nullable=True, max_length=500)

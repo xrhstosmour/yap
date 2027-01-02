@@ -12,6 +12,7 @@ from uuid import UUID
 from sqlmodel import and_
 from sqlmodel import col
 from sqlmodel import func
+from sqlmodel import or_
 from sqlmodel import select
 from sqlmodel import update
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -72,12 +73,16 @@ class UserRepository(SearchMixin, BaseRepository[User]):
         result = await self.session.exec(query.order_by(col(User.created_at)).limit(1))
         return result.first()
 
-    async def get_by_username(self, username: str) -> User | None:
-        """Get a user by their handle.
+    async def get_username_holder(self, username: str) -> User | None:
+        """Get the account a handle belongs to, a deleted one included.
+
+        A handle stays with its account for good, otherwise somebody could
+        take the one of a deleted account and pass as its owner. An erased
+        account no longer carries the handle itself, only its hash.
 
         Compared on the normalised form rather than the stored one, so a
         handle cannot be claimed twice in two spellings that differ only
-        in case or accents, and a search that folds accents resolves.
+        in case or accents.
 
         Deliberately not tenant filtered, for the same reason
         `get_by_email` is not: the unique index on `username_normalized` is
@@ -89,13 +94,20 @@ class UserRepository(SearchMixin, BaseRepository[User]):
             username: The handle to look up, in any spelling.
 
         Returns:
-            User instance or None if not found.
+            The account holding it, a live one first, or None if it is free.
         """
-        query = select(User).where(
-            and_(
-                User.username_normalized == normalize_name(username),
-                User.deleted_at.is_(None),  # type: ignore[union-attr]
+        normalized = normalize_name(username)
+        query = (
+            select(User)
+            .where(
+                or_(
+                    col(User.username_normalized) == normalized,
+                    col(User.erased_username_hash).in_(
+                        crypto.hash_candidates_for_search(normalized)
+                    ),
+                )
             )
+            .order_by(col(User.deleted_at).desc().nulls_first())
         )
         result = await self.session.exec(query.limit(1))
         return result.one_or_none()
