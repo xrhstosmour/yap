@@ -65,7 +65,6 @@ class OAuthAccount(BaseModel, table=True):
 
     user_id: UUID = Field(
         nullable=False,
-        index=True,
         foreign_key="users.id",
     )
 
@@ -73,7 +72,6 @@ class OAuthAccount(BaseModel, table=True):
     provider: str = Field(
         nullable=False,
         max_length=50,
-        index=True,
     )
 
     provider_user_id: str = Field(

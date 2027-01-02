@@ -68,6 +68,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Drop four indexes another one covers, `user_id` of `oauth_accounts`, `notification_preferences` and `device_tokens`, and `provider` of `oauth_accounts`
 - Remove the `pyotp` dependency and compute TOTP codes in `app/core/security.py` with the standard library, the same codes, secrets and `otpauth://` URIs as before, so enrolled authenticators keep working, and add `generate_totp_code` for tests that need the current code
 - Install `fastapi` with `uvicorn[standard]`, `python-multipart` and the two `OpenTelemetry` packages it traces through, in place of its `standard` extra, leaving out `fastapi-cli`, `fastapi-cloud-cli` and the terminal libraries they pulled in, and serve the app with `uvicorn` in `start.sh` and the `Dockerfile`
 - Install `uvicorn` with `websockets`, `uvloop` and `httptools` in place of its `standard` extra, moving `watchfiles`, which only `--reload` uses, to the `dev` extra and leaving out `pyyaml`, so neither is in a production image

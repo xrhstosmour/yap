@@ -64,7 +64,6 @@ class DeviceToken(BaseModel, table=True):
 
     user_id: UUID = Field(
         nullable=False,
-        index=True,
         foreign_key="users.id",
     )
 

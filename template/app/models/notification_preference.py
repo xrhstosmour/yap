@@ -53,7 +53,6 @@ class NotificationPreference(BaseModel, table=True):
 
     user_id: UUID = Field(
         nullable=False,
-        index=True,
         foreign_key="users.id",
     )
     kind: str = Field(nullable=False, max_length=MAXIMUM_KIND_LENGTH)
