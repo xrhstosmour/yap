@@ -1,13 +1,17 @@
-"""Tests that interactive docs are not served outside local development."""
+"""Tests for where the interactive docs are served, and to whom."""
 
 from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport
+from httpx import AsyncClient
 
+from app.core.settings import settings
 from app.main import create_app
 
 DOCUMENTATION_PATHS = ("/try", "/documentation")
+SCHEMA_PATH = f"{settings.API_V1_STR}/openapi.json"
 
 
 def _paths(environment: str, monkeypatch: pytest.MonkeyPatch) -> set[str]:
@@ -21,7 +25,7 @@ class TestDocumentationExposure:
     """Swagger, ReDoc and the OpenAPI schema describe every endpoint.
 
     Serving them from a deployed environment hands the full API surface to
-    anonymous callers, so the routes must not be registered at all there.
+    its callers, so the routes are not registered there unless asked for.
     """
 
     def test_documentation_is_served_locally(
@@ -44,6 +48,57 @@ class TestDocumentationExposure:
         for path in DOCUMENTATION_PATHS:
             assert path not in paths
         assert not any(path.endswith("/openapi.json") for path in paths)
+
+
+class TestReachingTheDocumentation:
+    """Who a deployed environment with `SERVE_DOCUMENTATION` on answers."""
+
+    @pytest.fixture
+    def anyio_backend(self) -> str:
+        return "asyncio"
+
+    @pytest.fixture(autouse=True)
+    def deployed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("app.main.settings.ENVIRONMENT", "production")
+        monkeypatch.setattr("app.main.settings.SERVE_DOCUMENTATION", True)
+
+    @staticmethod
+    async def _get(host: str, path: str, forwarded: str | None = None) -> int:
+        transport = ASGITransport(app=create_app(), client=(host, 40000))
+        headers = {"X-Forwarded-For": forwarded} if forwarded else {}
+        async with AsyncClient(transport=transport, base_url="http://test") as one:
+            return (await one.get(path, headers=headers)).status_code
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("path", [*DOCUMENTATION_PATHS, SCHEMA_PATH])
+    async def test_a_private_network_reads_them(self, path: str) -> None:
+        assert await self._get("100.101.102.103", path) == 200
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "path",
+        [*DOCUMENTATION_PATHS, "/try/", SCHEMA_PATH, "/docs/oauth2-redirect"],
+    )
+    async def test_the_internet_finds_nothing(self, path: str) -> None:
+        """The same 404 as a path that does not exist, never a redirect."""
+        assert await self._get("203.0.113.7", path) == 404
+
+    @pytest.mark.anyio
+    async def test_the_internet_behind_a_proxy_finds_nothing(self) -> None:
+        """The proxy's private address does not speak for its visitor."""
+        assert await self._get("172.18.0.5", SCHEMA_PATH, "203.0.113.7") == 404
+
+    def test_the_token_is_not_kept_in_the_browser(self) -> None:
+        """Only local development trades that for not signing in again."""
+        parameters = create_app().swagger_ui_parameters
+
+        assert parameters is not None
+        assert parameters["persistAuthorization"] is False
+
+    def test_the_root_still_points_nowhere(self) -> None:
+        paths = {getattr(route, "path", "") for route in create_app().routes}
+
+        assert "/" not in paths
 
 
 class TestRootPointer:

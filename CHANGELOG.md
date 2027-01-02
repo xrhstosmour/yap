@@ -9,6 +9,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `SERVE_DOCUMENTATION`, serving `/try`, `/documentation` and the schema outside the `local` environment too, off by default, and answer all three only to `ADMIN_ALLOWED_NETWORKS` in every environment, so the open internet gets the same 404 as an unknown path
 - Add `TERMS_OF_SERVICE_URL` and `PRIVACY_POLICY_URL`, linked from the interactive docs and the `termsOfService` field of the schema when set, and left out when empty
 - Open the interactive docs on three steps, register, press Authorize, then try the rest, and pre-fill the register body with a real example instead of `"string"` and an age flag that was refused
 - Add `LOGIN_MAX_ATTEMPTS_PER_ACCOUNT`, `LOGIN_MAX_ATTEMPTS_PER_ACCOUNT_AND_ADDRESS` and `LOGIN_ATTEMPT_WINDOW`, counting login attempts per account before the password is checked and answering 429 past the limit, where the per-IP limit alone let one password be guessed from many addresses, and a lower limit per account and address so one source cannot lock the owner out

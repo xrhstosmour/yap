@@ -226,6 +226,8 @@ FastAPI auto-generates interactive documentation with "Try it out":
 - **Swagger UI** ([http://localhost:{{ development_port }}/try](http://localhost:{{ development_port }}/try)): Interactive "Try it out" for every endpoint.
 - **ReDoc** ([http://localhost:{{ development_port }}/documentation](http://localhost:{{ development_port }}/documentation)): Clean reference documentation
 
+Both pages and the schema they read answer only to `ADMIN_ALLOWED_NETWORKS`, like `/admin`, and the rest of the internet gets a 404. Outside the `local` environment they are off until you set `SERVE_DOCUMENTATION=true`. The pages load their scripts from a CDN, so leave it off where that is a concern.
+
 Operation IDs use `<tag>-<route_name>` format for clean client code generation.
 All request/response schemas are fully validated and documented. Paginated list endpoints return `X-Total-Count` and `Link` (RFC 5988) headers.
 

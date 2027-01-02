@@ -166,13 +166,12 @@ def create_app() -> FastAPI:
         Configured FastAPI application instance
     """
     # The interactive docs and the schema they read describe every auth,
-    # tenant, API-key and file endpoint, so they are served only in local
-    # development. Passing None to FastAPI unregisters the routes outright
-    # rather than hiding them. To expose them in staging too, widen this to
-    # `settings.ENVIRONMENT != "production"`, and then turn off
-    # `persistAuthorization` below, it keeps the bearer token in the
-    # browser's local storage.
-    serve_documentation = settings.ENVIRONMENT == "local"
+    # tenant, API-key and file endpoint, so a deployed environment serves
+    # them only when asked to, and `AdminNetworkMiddleware` below only to
+    # private networks. Passing None to FastAPI unregisters the routes
+    # outright rather than hiding them.
+    is_local = settings.ENVIRONMENT == "local"
+    serve_documentation = is_local or settings.SERVE_DOCUMENTATION
 
     app = FastAPI(
         title=settings.PROJECT_NAME,
@@ -188,14 +187,15 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         # Collapsed, so the groups read as a list to pick from rather than
         # a page to scroll past, and the sign-in is kept across a reload
-        # instead of the next call failing with a 401 and no hint why.
+        # instead of the next call failing with a 401 and no hint why. Only
+        # locally, it leaves the token in the browser's local storage.
         swagger_ui_parameters={
             "docExpansion": "none",
-            "persistAuthorization": True,
+            "persistAuthorization": is_local,
         },
     )
 
-    if serve_documentation:
+    if is_local:
         # A bare `{"detail": "Not Found"}` at the root told a first-time
         # developer nothing about where the interactive docs are.
         @app.get("/", include_in_schema=False)
@@ -205,9 +205,22 @@ def create_app() -> FastAPI:
     # Compression middleware, for performance.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-    # Keeps the administration surface to private networks. Inside the
-    # security headers, so its 404 carries them like any other.
-    app.add_middleware(AdminNetworkMiddleware, networks=settings.ADMIN_ALLOWED_NETWORKS)
+    # Keeps the administration surface and the docs to private networks.
+    # Inside the security headers, so its 404 carries them like any other.
+    app.add_middleware(
+        AdminNetworkMiddleware,
+        networks=settings.ADMIN_ALLOWED_NETWORKS,
+        documentation_paths=[
+            path
+            for path in (
+                app.docs_url,
+                app.redoc_url,
+                app.openapi_url,
+                app.swagger_ui_oauth2_redirect_url,
+            )
+            if path
+        ],
+    )
 
     # Security headers and bot blocking middleware.
     app.add_middleware(SecurityHeadersMiddleware)
