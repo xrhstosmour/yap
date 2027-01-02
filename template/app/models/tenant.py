@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from sqlalchemy import JSON
+from sqlalchemy import Index
+from sqlalchemy import text
 from sqlalchemy.orm import relationship
 from sqlmodel import Field
 from sqlmodel import Relationship
@@ -31,7 +33,7 @@ class Tenant(TenantBase, BaseModel, table=True):
     Attributes:
         id: UUID primary key
         name: Display name of the tenant
-        slug: URL-safe identifier (unique)
+        slug: URL-safe identifier, unique among live tenants
         is_active: Whether the tenant is active
         settings: JSON blob for tenant-specific settings
         created_at: When the tenant was created
@@ -45,6 +47,15 @@ class Tenant(TenantBase, BaseModel, table=True):
     """
 
     __tablename__ = "tenants"  # pyright: ignore[reportAssignmentType]
+    # Live tenants only, so a slug is free again once its tenant is deleted.
+    __table_args__ = (
+        Index(
+            "uq_tenants_slug_live",
+            "slug",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
 
     # Tenant-specific settings.
     settings: dict[str, Any] = Field(

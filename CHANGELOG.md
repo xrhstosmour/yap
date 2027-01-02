@@ -109,6 +109,9 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Free the email and handle of a deleted account, the slug of a deleted tenant and the name of a deleted flag, which the lookups already called free while the plain unique constraints failed the insert, by counting live rows only
+- Keep handles unique on `username_normalized`, where two spellings of one handle claimed at the same moment both landed
+- Keep the seed from failing, and from bringing a deleted superuser back, when `FIRST_SUPERUSER_EMAIL` is on more than one row
 - Build a WebP's thumbnail as WebP, it was PNG bytes stored as `image/webp`
 - Dump and migrate `POSTGRESQL_ADDITIONAL_DATABASE` in `deploy.sh`, and dump it in the nightly backup, where both covered the main database only, and stop `restore.sh` from picking the dump of a database whose name starts with the main one's
 - Add `--seed` to `deploy.sh`, creating the system tenant and the first superuser on a first deploy, where a server came up with neither and nobody could sign in to `/admin`

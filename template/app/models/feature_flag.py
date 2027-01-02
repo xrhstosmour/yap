@@ -6,6 +6,8 @@ without deployment, enabling gradual rollouts and operational controls.
 
 from __future__ import annotations
 
+from sqlalchemy import Index
+from sqlalchemy import text
 from sqlmodel import Field
 
 from app.models.base import BaseModel
@@ -37,10 +39,17 @@ class FeatureFlag(BaseModel, table=True):
     """
 
     __tablename__ = "feature_flags"  # pyright: ignore[reportAssignmentType]
+    # Live flags only, so a name is free again once its flag is deleted.
+    __table_args__ = (
+        Index(
+            "uq_feature_flags_name_live",
+            "name",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
 
     name: str = Field(
-        unique=True,
-        index=True,
         nullable=False,
         max_length=255,
     )

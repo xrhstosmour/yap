@@ -3,16 +3,25 @@
 from __future__ import annotations
 
 import os
+from datetime import UTC
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import func
 from sqlalchemy.engine import URL
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
+from sqlmodel import select
 
 from app.core import SYSTEM_TENANT_ID
+from app.core.encryption import crypto
+from app.models.tenant import Tenant
+from app.models.user import User
 from app.models.user import UserRole
 
 
@@ -60,6 +69,46 @@ class TestInit:
             ),
             patch("app.initial_data.settings"),
         )
+
+    @pytest.mark.anyio
+    async def test_a_removed_superuser_stays_removed(
+        self, session: AsyncSession
+    ) -> None:
+        """A restart must not bring it back, or fail on two rows.
+
+        Its address is free again once it is deleted, so a live account may
+        hold it beside the deleted one.
+        """
+        from app.initial_data import init
+
+        email = "first-superuser@example.com"
+        if await session.get(Tenant, SYSTEM_TENANT_ID) is None:
+            session.add(Tenant(id=SYSTEM_TENANT_ID, name="System", slug="system"))
+        session.add(
+            User(email=email, hashed_password="h", deleted_at=datetime.now(UTC))
+        )
+        session.add(User(email=email, hashed_password="h"))
+        await session.flush()
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=session)
+        context.__aexit__ = AsyncMock(return_value=None)
+
+        with (
+            patch("app.initial_data.async_session_factory", return_value=context),
+            patch("app.initial_data.settings") as settings,
+        ):
+            settings.FIRST_SUPERUSER_EMAIL = email
+            await init()
+
+        superusers = await session.execute(
+            select(func.count())
+            .select_from(User)
+            .where(
+                col(User.email_hash) == crypto.hash_for_email(email),
+                col(User.role) == UserRole.SUPERUSER,
+            )
+        )
+        assert superusers.scalar_one() == 0
 
     # Tenant creation / skip
 

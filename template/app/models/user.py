@@ -15,8 +15,8 @@ from uuid import uuid4
 from pydantic import EmailStr
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import Index
-from sqlalchemy import UniqueConstraint
 from sqlalchemy import event
+from sqlalchemy import text
 from sqlalchemy.orm import relationship
 from sqlmodel import Field
 from sqlmodel import Relationship
@@ -53,8 +53,8 @@ class User(BaseModel, table=True):
             deterministic HMAC of the address, used for equality lookups
             (e.g. login) and to enforce uniqueness, since ciphertext is
             randomised and cannot be compared or indexed directly.
-        email_hash: Deterministic HMAC-SHA256 hash of `email`, unique and
-            indexed. See `CryptoService.hash_for_search()`. Exception: when
+        email_hash: Deterministic HMAC-SHA256 hash of `email`, unique among
+            live accounts. See `CryptoService.hash_for_search()`. Exception: when
             `email` is cleared to `""` (GDPR erasure), a random token is
             salted in instead, so repeated erasures don't collide on this
             unique column, see `_sync_email_hash`.
@@ -100,7 +100,22 @@ class User(BaseModel, table=True):
     __tablename__ = "users"  # pyright: ignore[reportAssignmentType]
 
     __table_args__ = (
-        UniqueConstraint("username", name="uq_users_username"),
+        # Live accounts only, so an address or a handle is free again once
+        # its account is deleted, which is what the lookups already answer.
+        Index(
+            "uq_users_email_hash_live",
+            "email_hash",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        # On the folded form, so two spellings of one handle cannot both
+        # land when they are claimed at the same moment.
+        Index(
+            "uq_users_username_normalized_live",
+            "username_normalized",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         # Handle search matches partial and misspelt input, so it needs
         # trigrams rather than the plain index a unique constraint gives.
         Index(
@@ -118,8 +133,6 @@ class User(BaseModel, table=True):
     )
 
     email_hash: str = Field(
-        unique=True,
-        index=True,
         nullable=False,
         max_length=64,
     )
@@ -155,7 +168,6 @@ class User(BaseModel, table=True):
     username_normalized: str | None = Field(
         default=None,
         nullable=True,
-        index=True,
         max_length=32,
     )
 
@@ -286,13 +298,12 @@ def _sync_email_hash(
     `email` is only ever `None` transiently, before pydantic validation
     has run.
 
-    The empty string is handled separately from a real address: `email_hash`
-    is `unique=True`, and `hash_for_search("")` is deterministic, so every
-    erased user would otherwise get the exact same hash and only the first
-    erasure in the database's lifetime would succeed, every later one would
-    hit the unique constraint. A fresh random token is salted in instead,
-    so each erasure still produces a hash that does not trace back to the
-    real email, but no longer collides with other erased users.
+    The empty string is handled separately from a real address:
+    `hash_for_search("")` is deterministic, so every erased account would
+    share one hash, and two of them cleared before they are marked deleted
+    would hit the unique index on live accounts. A fresh random token is
+    salted in instead, so each erasure still produces a hash that does not
+    trace back to the real email, and no two are alike.
     """
     if value is not None:
         target.email_hash = (

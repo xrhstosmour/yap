@@ -270,7 +270,10 @@ class TestFeatureFlagRepository:
             flag = await repo.create({"name": "reusable_name", "state": False})
             await repo.delete(flag.id, hard=False)
 
-        assert await repo.name_exists("reusable_name") is False
+            assert await repo.name_exists("reusable_name") is False
+            again = await repo.create({"name": "reusable_name", "state": True})
+
+        assert again.id != flag.id
 
     @pytest.mark.anyio
     async def test_tenant_scoping_on_list(self, session: AsyncSession) -> None:
