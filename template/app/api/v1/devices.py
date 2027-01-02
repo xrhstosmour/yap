@@ -48,6 +48,7 @@ async def register_device(
         user_id=current_user.id,
         token=data.token,
         platform=data.platform,
+        language=data.language,
     )
     await session.commit()
     logger.info(

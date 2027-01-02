@@ -136,6 +136,48 @@ class TestRegisterDevice:
             moved = await devices.for_users([second_user.id])
         assert [row.token for row in moved] == ["shared-phone"]
 
+    @pytest.mark.anyio
+    async def test_keeps_the_language_the_app_last_reported(
+        self,
+        client: AsyncClient,
+        session,
+    ) -> None:
+        """A change is stored, and a client that sends none erases nothing."""
+        _, token = await _account(
+            session, "device-language@example.com", "device-language"
+        )
+
+        seen = []
+        for extra in ({}, {"language": "en"}, {"language": "pt-BR"}, {}):
+            response = await client.post(
+                "/api/v1/devices",
+                json={"token": "token-language", "platform": "ios", **extra},
+                headers=_headers(token),
+            )
+            assert response.status_code == 200, response.text
+            seen.append(response.json()["language"])
+
+        assert seen == [None, "en", "pt-BR", "pt-BR"]
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("language", ["", "english", "en_US", "en\n", "e" * 36])
+    async def test_refuses_a_language_that_is_not_a_tag(
+        self,
+        client: AsyncClient,
+        session,
+        language: str,
+    ) -> None:
+        """What is stored here picks the words of a notification later."""
+        _, token = await _account(session, "device-tag@example.com", "device-tag")
+
+        response = await client.post(
+            "/api/v1/devices",
+            json={"token": "token-tag", "platform": "ios", "language": language},
+            headers=_headers(token),
+        )
+
+        assert response.status_code == 422, response.text
+
 
 @pytest.mark.usefixtures("override_get_async_session")
 class TestForgetDevice:
