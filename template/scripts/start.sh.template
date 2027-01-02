@@ -4,6 +4,7 @@ set -euo pipefail
 # Run the development server.
 # Usage: ./scripts/start.sh             # the API on the default port
 #        ./scripts/start.sh --port 8000 # somewhere other than the default
+#        ./scripts/start.sh --worker    # with the background tasks as well
 #
 # `setup.sh` is what prepares a machine. This only brings the stack up and
 # serves, so it is safe to run every day and cheap to restart.
@@ -12,9 +13,11 @@ PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$PROJECT_DIR"
 
 PORT={{ development_port }}
+WORKER=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --port) PORT="$2"; shift 2 ;;
+        --worker) WORKER=true; shift ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -113,4 +116,17 @@ uv run --env-file .env python app/initial_data.py
 echo "Starting the API on http://localhost:$PORT"
 echo "  Swagger  http://localhost:$PORT/try"
 echo "  ReDoc    http://localhost:$PORT/documentation"
-exec uv run uvicorn app.main:app --reload --host 0.0.0.0 --port "$PORT"
+if [ "$WORKER" = false ]; then
+    exec uv run uvicorn app.main:app --reload --host 0.0.0.0 --port "$PORT"
+fi
+
+# Off unless asked for, because it runs whatever is waiting, old emails
+# included. Beat runs inside the worker, which Celery allows for a single one,
+# so the outbox is dispatched and the schedule kept by one process.
+SCHEDULE_DIR="$(mktemp -d)"
+uv run celery -A app.celery_app worker --beat{% if include_redbeat %} --scheduler redbeat.RedBeatScheduler{% endif %} \
+    --schedule "$SCHEDULE_DIR/schedule" --concurrency 2 --loglevel info &
+WORKER_PID=$!
+# The worker must not outlive the server it was started with.
+trap 'kill "$WORKER_PID" 2>/dev/null || true; wait "$WORKER_PID" 2>/dev/null || true; rm -rf "$SCHEDULE_DIR"' EXIT
+uv run uvicorn app.main:app --reload --host 0.0.0.0 --port "$PORT"

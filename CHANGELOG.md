@@ -9,6 +9,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `--worker` to `scripts/start.sh`, running the Celery worker and beat beside the server, where emails, the outbox and the schedule did nothing on a development machine
 - Add `language` to `POST /devices`, kept on the device's row, so a notification can be written in the language the app is shown in
 - Add `SERVE_DOCUMENTATION`, serving `/try`, `/documentation` and the schema outside the `local` environment too, off by default, and answer all three only to `ADMIN_ALLOWED_NETWORKS` in every environment, so the open internet gets the same 404 as an unknown path
 - Add `TERMS_OF_SERVICE_URL` and `PRIVACY_POLICY_URL`, linked from the interactive docs and the `termsOfService` field of the schema when set, and left out when empty

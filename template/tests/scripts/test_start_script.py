@@ -37,6 +37,7 @@ def _run_in_scratch(
     certificate: bool = True,
     health: str = "healthy",
     handshake: int = 0,
+    arguments: tuple[str, ...] = (),
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """Run a copy of `start.sh` with `docker`, `uv` and `sleep` stubbed.
 
@@ -46,6 +47,7 @@ def _run_in_scratch(
         certificate: Whether the RabbitMQ CA certificate exists.
         health: What `docker compose ps` reports for RabbitMQ.
         handshake: Exit status of the stubbed `openssl s_client` handshake.
+        arguments: What the script is called with.
 
     Returns:
         The finished process and the stubbed commands it called.
@@ -64,7 +66,10 @@ def _run_in_scratch(
     stubs = {
         "docker": f'echo "docker $*" >> "{calls}"\n'
         f'case "$*" in *" ps "*) echo {health} ;; esac',
-        "uv": f'echo "uv $*" >> "{calls}"',
+        # A server that ended at once would have its worker stopped before the
+        # worker's own stub had written its line.
+        "uv": f'echo "uv $*" >> "{calls}"\n'
+        f'case "$*{" ".join(arguments)}" in *uvicorn*--worker) /bin/sleep 1 ;; esac',
         "sleep": "true",
         "openssl": f"exit {handshake}",
     }
@@ -74,7 +79,7 @@ def _run_in_scratch(
         stub.chmod(0o755)
 
     result = subprocess.run(
-        ["bash", str(scratch / "scripts" / "start.sh")],
+        ["bash", str(scratch / "scripts" / "start.sh"), *arguments],
         capture_output=True,
         text=True,
         cwd=scratch,
@@ -125,6 +130,20 @@ class TestStartScript:
         assert "command not found" not in result.stderr
         assert "pg_isready -q -U appuser" in recorded
         assert "uv run uvicorn app.main:app --reload" in recorded
+
+    def test_the_worker_runs_only_when_asked_for(self) -> None:
+        """It runs every task left waiting, so a plain start must not."""
+        environment_file = "POSTGRESQL_USER=appuser\nRABBITMQ_PASSWORD=secret\n"
+        plain, without = _run_in_scratch("start_plain", environment_file)
+        asked, with_worker = _run_in_scratch(
+            "start_worker", environment_file, arguments=("--worker",)
+        )
+
+        assert plain.returncode == 0, plain.stderr
+        assert asked.returncode == 0, asked.stderr
+        assert "celery" not in without
+        assert "uv run celery -A app.celery_app worker --beat" in with_worker
+        assert "uv run uvicorn app.main:app --reload" in with_worker
 
     def test_the_initial_data_is_seeded_after_the_migrations_before_the_server(
         self,
