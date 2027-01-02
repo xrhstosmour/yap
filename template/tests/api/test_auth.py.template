@@ -3,6 +3,7 @@
 import sys
 from datetime import UTC
 from datetime import datetime
+from datetime import timedelta
 from typing import Any
 from typing import cast
 from unittest.mock import AsyncMock
@@ -196,6 +197,32 @@ class TestAuthRefresh:
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
+
+    @pytest.mark.usefixtures("override_get_async_session")
+    async def test_an_expired_access_token_can_be_renewed(
+        self, client: AsyncClient, session
+    ) -> None:
+        """A client renews on the 401, so an expired token must answer one."""
+        user = await _auth_service(session).register(
+            RegisterRequest(email="renew@{{ project_slug }}.com", password="password123")
+        )
+        expired = create_access_token(user.id, expires_delta=timedelta(seconds=-1))
+
+        refused = await client.get(
+            "/api/v1/auth/me", headers={"Authorization": f"Bearer {expired}"}
+        )
+        renewed = await client.post(
+            "/api/v1/auth/refresh",
+            json={"refresh_token": create_refresh_token(subject=user.id)},
+        )
+        accepted = await client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {renewed.json()['access_token']}"},
+        )
+
+        assert refused.status_code == 401
+        assert refused.headers["WWW-Authenticate"] == "Bearer"
+        assert accepted.status_code == 200
 
 
 class TestAuthLogout:

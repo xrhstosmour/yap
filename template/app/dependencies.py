@@ -92,6 +92,26 @@ def is_tenant_usable(tenant: Tenant | None) -> bool:
     return tenant.is_active and tenant.deleted_at is None
 
 
+def _bad_token(detail: str) -> HTTPException:
+    """Build the 401 for a token that no longer names a live session.
+
+    Never a 403: a client renews its access token on a 401, so any other
+    status for an expired one leaves every request failing until the person
+    signs in again.
+
+    Args:
+        detail: What is wrong with the token.
+
+    Returns:
+        The exception to raise.
+    """
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 async def get_current_user(
     session: SessionDependency,
     token: AccessTokenDependency,
@@ -111,38 +131,27 @@ async def get_current_user(
         Authenticated User
 
     Raises:
-        HTTPException: If token is invalid or user not found
+        HTTPException: 401 when the token is no longer good, 403 when it is
+            good and the account or its tenant is switched off.
     """
     try:
         payload = decode_token(token)
 
         if payload.get("type") != "access":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Invalid token type",
-            )
+            raise _bad_token("Invalid token type")
 
         user_id = payload.get("sub")
         if not user_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Invalid token",
-            )
+            raise _bad_token("Invalid token")
 
         token_identifier = payload.get("jti")
         if isinstance(token_identifier, str) and await is_token_blacklisted(
             token_identifier
         ):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Could not validate credentials",
-            )
+            raise _bad_token("Could not validate credentials")
 
     except (InvalidTokenError, ExpiredSignatureError) as e:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Could not validate credentials",
-        ) from e
+        raise _bad_token("Could not validate credentials") from e
 
     user_repository = UserRepository(session)
     # Bootstrapping identity from a signed token's user ID: the tenant isn't
@@ -151,10 +160,7 @@ async def get_current_user(
         user = await user_repository.get(UUID(user_id))
 
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
+        raise _bad_token("User not found")
 
     if not user.is_active:
         raise HTTPException(
@@ -171,10 +177,7 @@ async def get_current_user(
     # Reject access tokens issued before the last password change or reset.
     token_version = payload.get("token_version")
     if token_version is not None and int(token_version) != user.token_version:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Could not validate credentials",
-        )
+        raise _bad_token("Could not validate credentials")
 
     # A user with no tenant (e.g. an OAuth signup, see auth_service.py) still
     # needs a real tenant context, or every tenant-scoped query for the rest

@@ -517,7 +517,7 @@ class TestTheSessionToken:
             "/api/v1/users/me", headers={"Authorization": f"Bearer {token}"}
         )
 
-        assert response.status_code == 403
+        assert response.status_code == 401
 
     @pytest.mark.anyio
     async def test_an_api_token_does_not_open_the_surface(
