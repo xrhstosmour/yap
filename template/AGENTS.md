@@ -316,6 +316,7 @@ uv run celery -A app.celery_app beat --loglevel=info
 - Google-style docstrings: `Args:`, `Returns:`, `Raises:`, `Example:`.
 - `from __future__ import annotations` at the top of every module.
 - Before changing or upgrading code that uses `FastAPI`, `SQLModel` or `Typer`, run `uvx library-skills@0.0.22 --yes --all --claude` after `uv sync`. It links the skills these libraries ship into `.agents/skills` and `.claude/skills`, and their upgrade guides win over what an agent remembers.
+- `SQLModel` before `SQLAlchemy`: import `select`, `col`, `func`, `Index`, `CheckConstraint`, `update`, `delete` and every other name `sqlmodel` exports from it, take `AsyncSession` from `sqlmodel.ext.asyncio.session`, and query with `session.exec()`, which returns models without `.scalars()`. `SQLAlchemy` is for what `SQLModel` lacks: the async engine and session factories, `event`, `NullPool`, `IntegrityError`, the `PostgreSQL` `insert`, `relationship()` inside `sa_relationship` when the other model is in another file, and `execute()` for `text()` and bare tables.
 - `ruff` for linting (single-line imports, double quotes, LF).
 - `mypy-ci.toml` for CI type checking.
 - Pre-commit hooks enforce formatting, type checking, and private key and AWS credential detection.
