@@ -126,6 +126,10 @@ You need:
 # Start dev server, with services (including RabbitMQ) and migrations.
 ./scripts/start.sh
 
+# The same with the Celery worker and beat, for emails, notifications and
+# everything else that runs in the background.
+./scripts/start.sh --worker
+
 # Run every gate CI runs.
 ./scripts/verify.sh
 
