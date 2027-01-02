@@ -439,7 +439,6 @@ class TestDeleteMeErasure:
                     user_id=user.id,
                     provider="apple",
                     provider_user_id=f"apple-{user.id}",
-                    provider_email=email,
                     refresh_token="apple-refresh",
                     refresh_token_client_id="com.example.app",
                     tenant_id=tenant_id,
@@ -448,7 +447,6 @@ class TestDeleteMeErasure:
                     user_id=user.id,
                     provider="google",
                     provider_user_id=f"google-{user.id}",
-                    provider_email=email,
                     tenant_id=tenant_id,
                 ),
             ]

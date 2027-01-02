@@ -41,9 +41,6 @@ class OAuthAccount(BaseModel, table=True):
         user_id: FK to the owning user.
         provider: OAuth provider name (e.g. "google", "apple").
         provider_user_id: Subject/sub identifier from the provider.
-        provider_email: Plain-text address older links stored. Never written
-            now, since the account holds the address encrypted and nothing
-            reads this copy.
         refresh_token: The provider's refresh token, kept to revoke the
             authorization when the account is deleted. Encrypted at rest.
         refresh_token_client_id: The client ID the refresh token was
@@ -78,11 +75,6 @@ class OAuthAccount(BaseModel, table=True):
 
     provider_user_id: str = Field(
         nullable=False,
-        max_length=255,
-    )
-
-    provider_email: str | None = Field(
-        default=None,
         max_length=255,
     )
 

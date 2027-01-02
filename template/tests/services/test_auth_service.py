@@ -1351,7 +1351,6 @@ class TestGoogleLogin:
             "google", "g-888"
         )
         assert oauth is not None
-        assert oauth.provider_email is None
 
     @pytest.mark.asyncio
     async def test_google_login_neutralizes_unverified_account(
