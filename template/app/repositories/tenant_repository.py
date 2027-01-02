@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
 from uuid import UUID
 
 from sqlmodel import func
@@ -19,7 +18,7 @@ class TenantRepository(BaseRepository[Tenant]):
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(session, Tenant)
 
-    def _apply_tenant_filter(self, query: Any) -> Any:  # noqa: ANN401
+    def _apply_tenant_filter[Q](self, query: Q) -> Q:
         """Tenant rows are not scoped by another tenant, no-op.
 
         `Tenant` inherits `BaseModel.tenant_id` for column-shape
