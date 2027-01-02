@@ -71,8 +71,8 @@ _DEFAULT_CSP = (
 # inline `<script>` calling `SwaggerUIBundle(...)`, and its ReDoc HTML
 # carries an inline `<style>`. Neither is under this project's control, so
 # a hash would break on the next FastAPI upgrade. `'unsafe-inline'` is
-# scoped to these two paths, and since PR #168 those paths only exist when
-# ENVIRONMENT is `local`, so no deployed environment ever sends this header.
+# scoped to these two paths, which a deployed environment serves only with
+# `SERVE_DOCUMENTATION` on, and only to `ADMIN_ALLOWED_NETWORKS`.
 #
 # The rest are third-party origins the two pages reference directly:
 # fastapi.tiangolo.com for both favicons, and Google Fonts for ReDoc's

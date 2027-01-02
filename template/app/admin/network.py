@@ -1,8 +1,9 @@
-"""Keeping the administration surface off the open internet.
+"""Keeping the administration surface and the docs off the open internet.
 
 A request from outside `ADMIN_ALLOWED_NETWORKS` gets the same 404 as a
 path that does not exist, so the sign-in form is not there to find, let
-alone to guess passwords against.
+alone to guess passwords against. The interactive docs and the schema they
+read, which list every endpoint, are kept to the same networks.
 
 The client address is the one `uvicorn` resolved. It honours
 `X-Forwarded-For` only from the peers in `FORWARDED_ALLOW_IPS`, so behind
@@ -14,6 +15,7 @@ it to the internet.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from collections.abc import Sequence
 from ipaddress import IPv4Network
 from ipaddress import IPv6Address
@@ -45,18 +47,28 @@ def _forwarded(scope: Scope) -> list[str]:
 
 
 class AdminNetworkMiddleware:
-    """Answer the administration surface only inside the allowed networks."""
+    """Answer the administration surface and the docs only inside the networks."""
 
     def __init__(
         self,
         app: ASGIApp,
         networks: Sequence[IPv4Network | IPv6Network],
+        documentation_paths: Iterable[str] = (),
     ) -> None:
         self.app = app
         self.networks = tuple(networks)
+        self.documentation_paths = frozenset(documentation_paths)
+
+    def guards(self, path: str) -> bool:
+        """Whether only the allowed networks may reach `path`.
+
+        A trailing slash counts as the same path, the router answers it with
+        a redirect that gives the page away.
+        """
+        return _is_administration(path) or path.rstrip("/") in self.documentation_paths
 
     def allows(self, host: str | None) -> bool:
-        """Whether a client at `host` may reach the surface.
+        """Whether a client at `host` may reach a guarded path.
 
         Anything that is not an address, a missing client included, is
         refused rather than guessed at.
@@ -75,7 +87,7 @@ class AdminNetworkMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Refuse with a plain 404, or pass the request on."""
-        if scope["type"] == "http" and _is_administration(scope["path"]):
+        if scope["type"] == "http" and self.guards(scope["path"]):
             client = scope.get("client")
             hops = [client[0] if client else None, *_forwarded(scope)]
             if not all(self.allows(hop) for hop in hops):

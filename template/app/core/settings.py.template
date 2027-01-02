@@ -176,12 +176,17 @@ class Settings(BaseSettings):
 
         return [str(origin).rstrip("/") for origin in origins] + [self.FRONTEND_HOST]
 
-    # Administration surface. Who may reach `/admin` at all, by client
-    # address, comma separated. Empty turns the surface off. See
+    # Administration surface. Who may reach `/admin` and the interactive docs
+    # at all, by client address, comma separated. Empty turns both off. See
     # `app.admin.network` for why the client address can be trusted.
     ADMIN_ALLOWED_NETWORKS: Annotated[
         list[IPvAnyNetwork], NoDecode, BeforeValidator(parse_cors)
     ] = Field(default=list(PRIVATE_NETWORKS), validate_default=True)
+
+    # Serve `/try`, `/documentation` and the schema outside `local` too, to
+    # the networks above. Off by default: both pages run scripts from a CDN
+    # on the origin `/admin` is on.
+    SERVE_DOCUMENTATION: bool = False
 
     # PostgreSQL Database.
     POSTGRESQL_SERVER: str = "localhost"
