@@ -26,7 +26,7 @@ dependencies = [
     "uvloop>=0.24.0; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'",
     "httptools>=0.9.0",
     "python-multipart>=0.0.18",
-    "sqlmodel>=0.0.51",
+    "sqlmodel>=0.0.69",
     "greenlet>=3.1.1",
     "pydantic-settings>=2.6.0",
     "psycopg[binary]>=3.2.0",
