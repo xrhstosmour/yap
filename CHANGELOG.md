@@ -69,7 +69,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Query through the `AsyncSession` of `SQLModel` and its `exec()`, and import from `sqlmodel` every name it exports, so a project that overrides a base repository method with a `select()` from `sqlalchemy` must take it from `sqlmodel`, or `exec()` returns rows in place of models
-- Stop storing the address a provider returns in `oauth_accounts.provider_email`, a plain-text copy nothing read, leaving the column for a later release to drop
+- Stop storing the address a provider returns and drop `oauth_accounts.provider_email` through migration `20270102004924188`, a plain-text copy nothing read, so drop it from any query of your own first, and expect a sign-in through a provider to fail on containers of the earlier release between the migration and their replacement
 - Drop four indexes another one covers, `user_id` of `oauth_accounts`, `notification_preferences` and `device_tokens`, and `provider` of `oauth_accounts`
 - Remove the `pyotp` dependency and compute TOTP codes in `app/core/security.py` with the standard library, the same codes, secrets and `otpauth://` URIs as before, so enrolled authenticators keep working, and add `generate_totp_code` for tests that need the current code
 - Install `fastapi` with `uvicorn[standard]`, `python-multipart` and the two `OpenTelemetry` packages it traces through, in place of its `standard` extra, leaving out `fastapi-cli`, `fastapi-cloud-cli` and the terminal libraries they pulled in, and serve the app with `uvicorn` in `start.sh` and the `Dockerfile`
