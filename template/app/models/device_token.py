@@ -46,6 +46,8 @@ class DeviceToken(BaseModel, table=True):
         user_id: FK to the account this install is signed into.
         token: The push service's address for this install.
         platform: Which store the install came from.
+        language: What the app is shown in on this install, as a BCP 47
+            tag such as `en` or `pt-BR`. Null until the client says.
         last_seen_at: When the app last confirmed this token is current.
             Refreshed on every registration, which the client repeats on
             launch, so a stale row is one whose app has not run in a while.
@@ -80,6 +82,15 @@ class DeviceToken(BaseModel, table=True):
     platform: DevicePlatform = Field(
         nullable=False,
         max_length=20,
+    )
+
+    # Kept per install rather than per account: a notification should read
+    # like the app it lands in, and one person can have two phones set to
+    # two languages.
+    language: str | None = Field(
+        default=None,
+        nullable=True,
+        max_length=35,
     )
 
     last_seen_at: datetime | None = Field(

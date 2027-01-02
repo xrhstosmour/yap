@@ -16,6 +16,16 @@ class DeviceRegisterRequest(BaseSchema):
 
     token: str = Field(min_length=1, max_length=512)
     platform: DevicePlatform
+    language: str | None = Field(
+        default=None,
+        max_length=35,
+        pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$",
+        description=(
+            "What the app is shown in, as a BCP 47 tag such as `en`, so a "
+            "notification can be written in it. Leave it out to keep what "
+            "was sent before"
+        ),
+    )
 
 
 class DeviceResponse(BaseSchema):
@@ -27,5 +37,6 @@ class DeviceResponse(BaseSchema):
 
     id: UUID
     platform: DevicePlatform
+    language: str | None = None
     last_seen_at: datetime | None = None
     created_at: datetime

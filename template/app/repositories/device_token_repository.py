@@ -42,6 +42,7 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
         user_id: UUID,
         token: str,
         platform: DevicePlatform,
+        language: str | None = None,
     ) -> DeviceToken:
         """Claim a token for a user, creating or reassigning the row.
 
@@ -57,6 +58,9 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
             user_id: The account this install is signed into.
             token: The push service's address for this install.
             platform: Which store the install came from.
+            language: What the app is shown in. None leaves what is
+                stored alone, so a client too old to send it does not
+                erase it.
 
         Returns:
             The registered token row.
@@ -65,6 +69,8 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
         if existing is not None:
             existing.user_id = user_id
             existing.platform = platform
+            if language is not None:
+                existing.language = language
             existing.last_seen_at = datetime.now(UTC)
             # Undeletes a row pruned by an earlier send. The push service
             # handing this token back out means it is live again.
@@ -78,6 +84,7 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
                 "user_id": user_id,
                 "token": token,
                 "platform": platform,
+                "language": language,
                 "last_seen_at": datetime.now(UTC),
             }
         )
