@@ -17,6 +17,8 @@ from celery.signals import celeryd_init
 from celery.signals import setup_logging as celery_setup_logging
 from celery.signals import task_failure
 from celery.signals import worker_shutdown
+from kombu.entity import Exchange
+from kombu.entity import Queue
 from sentry_sdk.integrations.logging import ignore_logger_for_events
 
 from app.core.logging import get_logger
@@ -122,6 +124,20 @@ celery_app.conf.task_routes = {
     "app.tasks.cleanup.*": {"queue": "cleanup"},
     "app.tasks.outbox.*": {"queue": "events"},
 }
+
+# A worker started without `-Q` reads only the queues declared here, and with
+# none declared only the default one, so every task routed above would be sent
+# and never run. Each queue has its own exchange and routing key: sharing one
+# would deliver every task to every queue.
+celery_app.conf.task_queues = [
+    Queue(name, Exchange(name), routing_key=name)
+    for name in sorted(
+        {
+            celery_app.conf.task_default_queue,
+            *(route["queue"] for route in celery_app.conf.task_routes.values()),
+        }
+    )
+]
 
 
 # Without a receiver here, Celery configures the root logger itself and
