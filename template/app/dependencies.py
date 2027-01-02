@@ -21,7 +21,7 @@ from fastapi import status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import ExpiredSignatureError
 from jwt import InvalidTokenError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.logging import get_logger

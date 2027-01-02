@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tenant import system_context
 from app.core.tenant import tenant_context
@@ -96,8 +96,8 @@ class TestAuditLogRepository:
         assert entry.extra_data == {"ip": "127.0.0.1"}
 
         # Verify persisted.
-        result = await session.execute(select(AuditLog).where(AuditLog.id == entry.id))
-        persisted = result.scalar_one_or_none()
+        result = await session.exec(select(AuditLog).where(AuditLog.id == entry.id))
+        persisted = result.one_or_none()
         assert persisted is not None
         assert persisted.action == "user_create"
 

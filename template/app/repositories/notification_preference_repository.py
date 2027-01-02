@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import col
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.notification_preference import NotificationPreference
 from app.repositories.base import BaseRepository
@@ -46,8 +46,8 @@ class NotificationPreferenceRepository(BaseRepository[NotificationPreference]):
                 )
             )
         )
-        result = await self.session.execute(query)
-        return {row.kind: row.is_enabled for row in result.scalars().all()}
+        result = await self.session.exec(query)
+        return {row.kind: row.is_enabled for row in result.all()}
 
     async def record(
         self,
@@ -83,8 +83,8 @@ class NotificationPreferenceRepository(BaseRepository[NotificationPreference]):
             )
         )
         existing: NotificationPreference | None = (
-            (await self.session.execute(query)).scalars().first()
-        )
+            await self.session.exec(query)
+        ).first()
         if existing is not None:
             existing.is_enabled = is_enabled
             self.session.add(existing)
@@ -120,5 +120,5 @@ class NotificationPreferenceRepository(BaseRepository[NotificationPreference]):
                 )
             )
         )
-        result = await self.session.execute(query)
-        return {row.user_id for row in result.scalars().all()}
+        result = await self.session.exec(query)
+        return {row.user_id for row in result.all()}

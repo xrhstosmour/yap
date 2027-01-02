@@ -14,8 +14,8 @@ from uuid import uuid7
 import httpx
 import pytest
 from jwt import InvalidTokenError
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.encryption import crypto
 from app.core.security import TokenRateLimitError
@@ -102,9 +102,9 @@ async def _remaining_extra_credentials(
         "api_keys": APIKey,
         "recovery_codes": TotpRecoveryCode,
     }.items():
-        rows = await session.execute(select(model).where(model.user_id == user_id))
+        rows = await session.exec(select(model).where(model.user_id == user_id))
         counts[name] = sum(
-            1 for row in rows.scalars() if getattr(row, "deleted_at", None) is None
+            1 for row in rows if getattr(row, "deleted_at", None) is None
         )
     return counts
 
@@ -290,13 +290,13 @@ class TestAuthService:
                 password="wrongpassword",
             )
 
-        result = await session.execute(
+        result = await session.exec(
             select(AuditLog).where(
                 AuditLog.action == AuditAction.LOGIN_FAILED,
                 AuditLog.actor_id == str(user.id),
             )
         )
-        assert result.scalar_one_or_none() is not None
+        assert result.one_or_none() is not None
 
     @pytest.mark.asyncio
     async def test_unknown_email_writes_login_failed_audit_entry(
@@ -315,13 +315,13 @@ class TestAuthService:
                 password="password123",
             )
 
-        result = await session.execute(
+        result = await session.exec(
             select(AuditLog).where(
                 AuditLog.action == AuditAction.LOGIN_FAILED,
                 AuditLog.actor_id == "unknown",
             )
         )
-        entry = result.scalar_one_or_none()
+        entry = result.one_or_none()
         assert entry is not None
         # `actor_email` is an `EncryptedString` column, comparing it to a
         # plaintext value in a SQL `WHERE` clause can never match, since the
@@ -377,13 +377,13 @@ class TestAuthService:
                 password="password123",
             )
 
-        result = await session.execute(
+        result = await session.exec(
             select(AuditLog).where(
                 AuditLog.action == AuditAction.LOGIN_FAILED,
                 AuditLog.actor_id == str(user.id),
             )
         )
-        assert result.scalar_one_or_none() is not None
+        assert result.one_or_none() is not None
 
     @pytest.mark.asyncio
     async def test_register_existing_email_raises_error(

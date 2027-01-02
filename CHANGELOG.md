@@ -68,6 +68,7 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Query through the `AsyncSession` of `SQLModel` and its `exec()`, and import from `sqlmodel` every name it exports, so a project that overrides a base repository method with a `select()` from `sqlalchemy` must take it from `sqlmodel`, or `exec()` returns rows in place of models
 - Stop storing the address a provider returns in `oauth_accounts.provider_email`, a plain-text copy nothing read, leaving the column for a later release to drop
 - Drop four indexes another one covers, `user_id` of `oauth_accounts`, `notification_preferences` and `device_tokens`, and `provider` of `oauth_accounts`
 - Remove the `pyotp` dependency and compute TOTP codes in `app/core/security.py` with the standard library, the same codes, secrets and `otpauth://` URIs as before, so enrolled authenticators keep working, and add `generate_totp_code` for tests that need the current code

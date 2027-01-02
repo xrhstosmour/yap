@@ -9,12 +9,12 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import update
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import col
 from sqlmodel import func
 from sqlmodel import select
+from sqlmodel import update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.encryption import crypto
 from app.core.logging import get_logger
@@ -69,10 +69,8 @@ class UserRepository(SearchMixin, BaseRepository[User]):
         # An address registered twice in different cases, before emails were
         # hashed without regard to case, matches both rows. The older one is
         # the account, a 500 is no answer to either person's login.
-        result = await self.session.execute(
-            query.order_by(col(User.created_at)).limit(1)
-        )
-        return result.scalars().first()
+        result = await self.session.exec(query.order_by(col(User.created_at)).limit(1))
+        return result.first()
 
     async def get_by_username(self, username: str) -> User | None:
         """Get a user by their handle.
@@ -99,8 +97,8 @@ class UserRepository(SearchMixin, BaseRepository[User]):
                 User.deleted_at.is_(None),  # type: ignore[union-attr]
             )
         )
-        result = await self.session.execute(query.limit(1))
-        return result.scalar_one_or_none()
+        result = await self.session.exec(query.limit(1))
+        return result.one_or_none()
 
     async def email_exists(self, email: str) -> bool:
         """Check if email is already registered.
@@ -130,8 +128,8 @@ class UserRepository(SearchMixin, BaseRepository[User]):
                 )
             )
         )
-        result = await self.session.execute(query)
-        return (result.scalar() or 0) > 0
+        result = await self.session.exec(query)
+        return (result.first() or 0) > 0
 
     async def search(
         self,
@@ -268,5 +266,5 @@ class UserRepository(SearchMixin, BaseRepository[User]):
             .values(token_version=User.token_version + 1)
         )
         statement = self._apply_tenant_filter(statement)
-        await self.session.execute(statement)
+        await self.session.exec(statement)
         await self.session.flush()

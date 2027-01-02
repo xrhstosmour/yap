@@ -32,7 +32,7 @@ def _png() -> bytes:
 @pytest.fixture
 def mock_session() -> MagicMock:
     session = MagicMock()
-    session.execute = AsyncMock()
+    session.exec = AsyncMock()
     session.flush = AsyncMock()
     session.add = MagicMock()
     return session

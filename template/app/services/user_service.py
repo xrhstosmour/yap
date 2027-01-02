@@ -13,10 +13,10 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
-from sqlalchemy import update as sa_update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import delete as sa_delete
+from sqlmodel import select
+from sqlmodel import update as sa_update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.email import mask_email
@@ -542,7 +542,7 @@ class UserService:
         # anonymization are atomic, if either fails, both roll back.
         async with self.session.begin_nested():
             # Revoke all active API keys so key-based auth stops working immediately.
-            await self.session.execute(
+            await self.session.exec(
                 sa_update(APIKey)
                 .where(
                     APIKey.user_id == user.id,  # type: ignore[arg-type]
@@ -554,12 +554,12 @@ class UserService:
             # Hard-delete 2FA credential material. This is not soft-deleted
             # like the account itself, an erasure request means it should
             # stop existing, not just stop being queried.
-            await self.session.execute(
+            await self.session.exec(
                 sa_delete(TotpRecoveryCode).where(
                     TotpRecoveryCode.user_id == user.id  # type: ignore[arg-type]
                 )
             )
-            await self.session.execute(
+            await self.session.exec(
                 sa_delete(WebAuthnCredential).where(
                     WebAuthnCredential.user_id == user.id  # type: ignore[arg-type]
                 )
@@ -571,14 +571,12 @@ class UserService:
             # are gone.
             links = list(
                 (
-                    await self.session.execute(
+                    await self.session.exec(
                         select(OAuthAccount).where(
                             OAuthAccount.user_id == user.id  # type: ignore[arg-type]
                         )
                     )
-                )
-                .scalars()
-                .all()
+                ).all()
             )
             apple_tokens = [
                 (link.refresh_token, link.refresh_token_client_id)
@@ -587,7 +585,7 @@ class UserService:
                 and link.refresh_token
                 and link.refresh_token_client_id
             ]
-            await self.session.execute(
+            await self.session.exec(
                 sa_delete(OAuthAccount).where(
                     OAuthAccount.user_id == user.id  # type: ignore[arg-type]
                 )
@@ -627,18 +625,16 @@ class UserService:
             # per uploader, so none of it is shared with anybody else.
             files = list(
                 (
-                    await self.session.execute(
+                    await self.session.exec(
                         select(File).where(
                             File.uploaded_by == user.id,  # type: ignore[arg-type]
                             File.deleted_at.is_(None),  # type: ignore[union-attr]
                         )
                     )
-                )
-                .scalars()
-                .all()
+                ).all()
             )
             if files:
-                await self.session.execute(
+                await self.session.exec(
                     sa_update(File)
                     .where(File.id.in_([file.id for file in files]))  # type: ignore[attr-defined]
                     .values(deleted_at=now)
@@ -646,7 +642,7 @@ class UserService:
 
             # The trail of what the account did is kept, but no longer says
             # whose email it was.
-            await self.session.execute(
+            await self.session.exec(
                 sa_update(AuditLog)
                 .where(AuditLog.actor_id == str(user.id))  # type: ignore[arg-type]
                 .values(actor_email=None)

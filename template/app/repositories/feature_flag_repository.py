@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.logging import get_logger
 from app.core.pagination import MAX_PAGE_SIZE
@@ -44,8 +44,8 @@ class FeatureFlagRepository(BaseRepository[FeatureFlag]):
                 FeatureFlag.deleted_at.is_(None),  # type: ignore[union-attr]
             )
         )
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()
+        result = await self.session.exec(query)
+        return result.one_or_none()
 
     async def name_exists(self, name: str) -> bool:
         """Check if a feature flag name already exists.

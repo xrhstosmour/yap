@@ -154,12 +154,12 @@ def generate_reports(self) -> dict:
                 ("new_files", File),
                 ("audit_events", AuditLog),
             ):
-                result = await session.execute(
+                result = await session.exec(
                     select(func.count())
                     .select_from(model)
                     .where(model.created_at >= cutoff)
                 )
-                counts[label] = result.scalar() or 0
+                counts[label] = result.first() or 0
             return counts
 
     counts = asyncio.run(_run())

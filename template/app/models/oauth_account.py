@@ -11,10 +11,10 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlmodel import Field
 from sqlmodel import Relationship
+from sqlmodel import UniqueConstraint
 
 from app.core.encryption import EncryptedString
 from app.models.base import BaseModel

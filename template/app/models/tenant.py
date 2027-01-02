@@ -9,12 +9,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from sqlalchemy import JSON
-from sqlalchemy import Index
-from sqlalchemy import text
 from sqlalchemy.orm import relationship
+from sqlmodel import JSON
 from sqlmodel import Field
+from sqlmodel import Index
 from sqlmodel import Relationship
+from sqlmodel import text
 
 from app.models.base import BaseModel
 from app.models.base import TenantBase

@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import literal
+from sqlmodel import literal
 
 from app.core.tenant import system_context
 from app.core.tenant import tenant_context
@@ -415,9 +415,9 @@ class TestSearchUsesTheIndexes:
         On a near-empty test table the planner would scan anyway, so this
         asks whether an index can serve the query at all.
         """
-        from sqlalchemy import select
-        from sqlalchemy import text
         from sqlalchemy.dialects import postgresql
+        from sqlmodel import select
+        from sqlmodel import text
 
         await session.execute(text("SET LOCAL enable_seqscan = off"))
         statement = select(User.id).where(condition)

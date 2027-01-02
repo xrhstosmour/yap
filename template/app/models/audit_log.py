@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import JSON
-from sqlalchemy import Index
+from sqlmodel import JSON
 from sqlmodel import Field
+from sqlmodel import Index
 
 from app.core.encryption import EncryptedString
 from app.models.base import BaseModel

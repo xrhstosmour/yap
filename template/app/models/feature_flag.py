@@ -6,9 +6,9 @@ without deployment, enabling gradual rollouts and operational controls.
 
 from __future__ import annotations
 
-from sqlalchemy import Index
-from sqlalchemy import text
 from sqlmodel import Field
+from sqlmodel import Index
+from sqlmodel import text
 
 from app.models.base import BaseModel
 

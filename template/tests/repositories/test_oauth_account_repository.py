@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 # Imported only so the table is registered for `create_all`.
 from app.models.oauth_account import OAuthAccount  # noqa: F401

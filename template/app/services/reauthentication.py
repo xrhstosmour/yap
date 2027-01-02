@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from typing import Literal
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.security import is_password_usable
 from app.models.user import User

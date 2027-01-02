@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import col
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.consent_record import ConsentRecord
 from app.repositories.base import BaseRepository
@@ -52,10 +52,10 @@ class ConsentRecordRepository(BaseRepository[ConsentRecord]):
             )
             .order_by(col(ConsentRecord.created_at))
         )
-        result = await self.session.execute(query)
+        result = await self.session.exec(query)
         # Oldest first, so a later row for the same kind replaces an
         # earlier one as the dictionary is built.
-        return {row.kind: row for row in result.scalars().all()}
+        return {row.kind: row for row in result.all()}
 
     async def history_for(
         self,
@@ -86,8 +86,8 @@ class ConsentRecordRepository(BaseRepository[ConsentRecord]):
             .where(and_(*conditions))
             .order_by(col(ConsentRecord.created_at))
         )
-        result = await self.session.execute(query)
-        return list(result.scalars().all())
+        result = await self.session.exec(query)
+        return list(result.all())
 
     async def record(
         self,

@@ -13,13 +13,13 @@ from uuid import UUID
 from uuid import uuid4
 
 from pydantic import EmailStr
-from sqlalchemy import Enum as SAEnum
-from sqlalchemy import Index
 from sqlalchemy import event
-from sqlalchemy import text
 from sqlalchemy.orm import relationship
+from sqlmodel import Enum as SAEnum
 from sqlmodel import Field
+from sqlmodel import Index
 from sqlmodel import Relationship
+from sqlmodel import text
 
 from app.core.encryption import EncryptedString
 from app.core.encryption import crypto

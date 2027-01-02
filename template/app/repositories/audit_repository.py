@@ -13,11 +13,11 @@ from typing import Any
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import update
 from sqlalchemy.engine import CursorResult
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import select
+from sqlmodel import update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.logging import get_logger
 from app.models.audit_log import AuditAction
@@ -297,8 +297,8 @@ class AuditLogRepository(BaseRepository[AuditLog]):
         )
         query = self._apply_tenant_filter(query)
 
-        result = await self.session.execute(query)
-        return list(result.scalars().all())
+        result = await self.session.exec(query)
+        return list(result.all())
 
     async def cleanup_old_logs(self, days: int = 365) -> int:
         """Archive soft-delete old audit logs.
@@ -336,7 +336,7 @@ class AuditLogRepository(BaseRepository[AuditLog]):
         with system_context():
             query = self._apply_tenant_filter(query)
 
-        result = cast(CursorResult[Any], await self.session.execute(query))
+        result = cast(CursorResult[Any], await self.session.exec(query))
         count = result.rowcount or 0
 
         await self.session.flush()

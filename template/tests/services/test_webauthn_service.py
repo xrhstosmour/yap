@@ -8,7 +8,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 from webauthn.helpers import base64url_to_bytes
 from webauthn.helpers import bytes_to_base64url
 
@@ -23,7 +23,7 @@ from app.services.webauthn_service import WebAuthnService
 @pytest.fixture
 def mock_session() -> MagicMock:
     session = MagicMock()
-    session.execute = AsyncMock()
+    session.exec = AsyncMock()
     session.flush = AsyncMock()
     session.add = MagicMock()
     return session
@@ -396,8 +396,8 @@ class TestCompleteAuthentication:
     ) -> None:
         """Should raise WebAuthnError when credential is not in DB."""
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=None)
-        service.session.execute = AsyncMock(return_value=mock_result)
+        mock_result.one_or_none = MagicMock(return_value=None)
+        service.session.exec = AsyncMock(return_value=mock_result)
 
         from webauthn.helpers import base64url_to_bytes
 
@@ -427,8 +427,8 @@ class TestCompleteAuthentication:
         stored_cred.sign_count = 3
 
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=stored_cred)
-        service.session.execute = AsyncMock(return_value=mock_result)
+        mock_result.one_or_none = MagicMock(return_value=stored_cred)
+        service.session.exec = AsyncMock(return_value=mock_result)
 
         mock_redis = AsyncMock()
         mock_redis.getdel = AsyncMock(return_value="YXV0aC1jaGFsbGVuZ2U=")
@@ -482,8 +482,8 @@ class TestCompleteAuthentication:
         stored_cred.sign_count = 3
 
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=stored_cred)
-        service.session.execute = AsyncMock(return_value=mock_result)
+        mock_result.one_or_none = MagicMock(return_value=stored_cred)
+        service.session.exec = AsyncMock(return_value=mock_result)
 
         mock_redis = AsyncMock()
         mock_redis.getdel = AsyncMock(return_value="YXV0aC1jaGFsbGVuZ2U=")
@@ -531,8 +531,8 @@ class TestCompleteAuthentication:
         stored_cred.sign_count = 0
 
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=stored_cred)
-        service.session.execute = AsyncMock(return_value=mock_result)
+        mock_result.one_or_none = MagicMock(return_value=stored_cred)
+        service.session.exec = AsyncMock(return_value=mock_result)
 
         mock_redis = AsyncMock()
         mock_redis.getdel = AsyncMock(return_value=None)
@@ -569,8 +569,8 @@ class TestCompleteAuthentication:
         stored_cred.sign_count = 0
 
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=stored_cred)
-        service.session.execute = AsyncMock(return_value=mock_result)
+        mock_result.one_or_none = MagicMock(return_value=stored_cred)
+        service.session.exec = AsyncMock(return_value=mock_result)
 
         mock_redis = AsyncMock()
         mock_redis.getdel = AsyncMock(return_value="YXV0aC1jaGFsbGVuZ2U=")
@@ -619,8 +619,8 @@ class TestCompleteAuthentication:
         stored_cred.sign_count = 0
 
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=stored_cred)
-        service.session.execute = AsyncMock(return_value=mock_result)
+        mock_result.one_or_none = MagicMock(return_value=stored_cred)
+        service.session.exec = AsyncMock(return_value=mock_result)
 
         mock_redis = AsyncMock()
         mock_redis.getdel = AsyncMock(return_value="YXV0aC1jaGFsbGVuZ2U=")

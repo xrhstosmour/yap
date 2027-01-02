@@ -71,14 +71,14 @@ class SearchMixin:
         Returns:
             Tuple containing matched records and total count.
         """
-        result = await self.session.execute(query.offset(skip).limit(limit))
+        result = await self.session.exec(query.offset(skip).limit(limit))
         rows = result.all()
         if rows:
             return [row[0] for row in rows], rows[0][1]
         if not skip:
             return [], 0
-        count_result = await self.session.execute(count_query)
-        return [], count_result.scalar() or 0
+        count_result = await self.session.exec(count_query)
+        return [], count_result.first() or 0
 
     async def search_fts(
         self,

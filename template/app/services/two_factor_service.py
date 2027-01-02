@@ -14,12 +14,12 @@ from datetime import datetime
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import delete
-from sqlalchemy import func
-from sqlalchemy import update
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
+from sqlmodel import delete
+from sqlmodel import func
 from sqlmodel import select
+from sqlmodel import update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.cache import get_redis
 from app.core.encryption import decrypt
@@ -345,8 +345,8 @@ class TwoFactorAuthService:
                 TotpRecoveryCode.used_at.is_(None),  # type: ignore[union-attr]
             )
         )
-        result = await self.session.execute(query)
-        unused_codes = result.scalars().all()
+        result = await self.session.exec(query)
+        unused_codes = result.all()
 
         for code_record in unused_codes:
             if await asyncio.to_thread(
@@ -368,7 +368,7 @@ class TwoFactorAuthService:
                     .values(used_at=datetime.now(UTC))
                     .returning(TotpRecoveryCode.id)  # type: ignore[call-overload]
                 )
-                consumed = await self.session.execute(statement)
+                consumed = await self.session.exec(statement)
                 if consumed.first() is None:
                     raise InvalidTOTPError("Invalid recovery code.")
 
@@ -395,7 +395,7 @@ class TwoFactorAuthService:
                 TotpRecoveryCode.used_at.is_(None),  # type: ignore[union-attr]
             )
         )
-        return int((await self.session.execute(query)).scalar_one())
+        return int((await self.session.exec(query)).one())
 
     async def recovery_code_count(self, user_id: UUID) -> int:
         """How many recovery codes the user's current set has, used or not.
@@ -406,7 +406,7 @@ class TwoFactorAuthService:
         query = select(func.count()).where(
             TotpRecoveryCode.user_id == user_id  # type: ignore[arg-type]
         )
-        return int((await self.session.execute(query)).scalar_one())
+        return int((await self.session.exec(query)).one())
 
     async def clear_enrollment(self, user_id: UUID) -> None:
         """Drop a user's TOTP secret and recovery codes without a code.
@@ -812,5 +812,5 @@ class TwoFactorAuthService:
             user_id: User whose codes to delete.
         """
         statement = delete(TotpRecoveryCode).where(TotpRecoveryCode.user_id == user_id)  # type: ignore[arg-type]
-        await self.session.execute(statement)
+        await self.session.exec(statement)
         await self.session.flush()

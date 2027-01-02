@@ -10,8 +10,8 @@ from typing import cast
 from uuid import UUID
 
 from sqlalchemy.engine import CursorResult
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.encryption import crypto
 from app.core.logging import get_logger
@@ -113,14 +113,14 @@ class GraveyardRepository:
         Returns:
             Number of entries purged.
         """
-        from sqlalchemy import delete as sa_delete
+        from sqlmodel import delete as sa_delete
 
         cutoff = datetime.now(UTC) - timedelta(days=retention_days)
 
         statement = sa_delete(Graveyard).where(
             Graveyard.record_deleted_at < cutoff  # type: ignore[arg-type]
         )
-        result = cast(CursorResult[Any], await self.session.execute(statement))
+        result = cast(CursorResult[Any], await self.session.exec(statement))
         await self.session.flush()
 
         row_count = result.rowcount or 0
@@ -169,6 +169,6 @@ class GraveyardRepository:
                 "access in system_context()."
             )
             raise TenantContextRequiredError(message)
-        result = await self.session.execute(query)
-        entry = result.scalar_one_or_none()
+        result = await self.session.exec(query)
+        entry = result.one_or_none()
         return _decrypt_snapshot(entry.data) if entry else None

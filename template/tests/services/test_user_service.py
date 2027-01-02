@@ -15,8 +15,8 @@ from uuid import uuid4
 from uuid import uuid7
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.security import TokenRateLimitError
@@ -210,13 +210,13 @@ class TestUserServiceUpdate:
             update_data = UserUpdate(email="new@example.com")
             await user_service.update(created.id, update_data, updated_by=uuid7())
 
-            result = await session.execute(
+            result = await session.exec(
                 select(AuditLog).where(
                     AuditLog.action == AuditAction.USER_UPDATE,
                     AuditLog.resource_id == str(created.id),
                 )
             )
-            entry = result.scalar_one()
+            entry = result.one()
 
         assert "new@example.com" not in str(entry.changes)
         assert entry.changes is not None
@@ -378,14 +378,10 @@ class TestDeleteMeErasure:
             await session.refresh(user)
             await session.refresh(photo)
             trail = (
-                (
-                    await session.execute(
-                        select(AuditLog).where(AuditLog.actor_id == str(user.id))
-                    )
+                await session.exec(
+                    select(AuditLog).where(AuditLog.actor_id == str(user.id))
                 )
-                .scalars()
-                .all()
-            )
+            ).all()
 
         assert user.username is None
         assert photo.deleted_at is not None
@@ -473,14 +469,10 @@ class TestDeleteMeErasure:
                 await user_service.delete_me(user)
 
             links = (
-                (
-                    await session.execute(
-                        select(OAuthAccount).where(OAuthAccount.user_id == user.id)
-                    )
+                await session.exec(
+                    select(OAuthAccount).where(OAuthAccount.user_id == user.id)
                 )
-                .scalars()
-                .all()
-            )
+            ).all()
 
         revoke.assert_awaited_once_with("apple-refresh", "com.example.app")
         assert links == []
@@ -1018,7 +1010,7 @@ class TestDeleteMe:
         """Should revoke all active API keys via a bulk UPDATE statement."""
         user = _make_user_mock()
 
-        mock_session.execute = AsyncMock(return_value=MagicMock())
+        mock_session.exec = AsyncMock(return_value=MagicMock())
         mock_user_service.user_repository.update = AsyncMock()
         mock_user_service.user_repository.increment_token_version = AsyncMock()
         mock_user_service.user_repository.delete = AsyncMock()
@@ -1035,7 +1027,7 @@ class TestDeleteMe:
         # is a SELECT and has no single target table.
         tables = {
             call.args[0].table.name
-            for call in mock_session.execute.await_args_list
+            for call in mock_session.exec.await_args_list
             if hasattr(call.args[0], "table")
         }
         assert tables == {
@@ -1054,7 +1046,7 @@ class TestDeleteMe:
         """Should hard-delete 2FA credential material, not just soft-delete it."""
         user = _make_user_mock()
 
-        mock_session.execute = AsyncMock(return_value=MagicMock())
+        mock_session.exec = AsyncMock(return_value=MagicMock())
         mock_user_service.user_repository.update = AsyncMock()
         mock_user_service.user_repository.increment_token_version = AsyncMock()
         mock_user_service.user_repository.delete = AsyncMock()
@@ -1068,7 +1060,7 @@ class TestDeleteMe:
 
         statements = [
             call.args[0]
-            for call in mock_session.execute.await_args_list
+            for call in mock_session.exec.await_args_list
             if hasattr(call.args[0], "table")
         ]
         recovery_code_delete = next(
@@ -1088,7 +1080,7 @@ class TestDeleteMe:
         GDPR-compliant placeholders, and clear 2FA state."""
         user = _make_user_mock(phone="+306912345678")
 
-        mock_session.execute = AsyncMock(return_value=MagicMock())
+        mock_session.exec = AsyncMock(return_value=MagicMock())
         mock_user_service.user_repository.update = AsyncMock()
         mock_user_service.user_repository.increment_token_version = AsyncMock()
         mock_user_service.user_repository.delete = AsyncMock()
@@ -1126,7 +1118,7 @@ class TestDeleteMe:
         """Should invalidate tokens atomically with anonymisation and soft-delete."""
         user = _make_user_mock()
 
-        mock_session.execute = AsyncMock(return_value=MagicMock())
+        mock_session.exec = AsyncMock(return_value=MagicMock())
         mock_user_service.user_repository.update = AsyncMock()
         mock_user_service.user_repository.increment_token_version = AsyncMock()
         mock_user_service.user_repository.delete = AsyncMock()
@@ -1148,7 +1140,7 @@ class TestDeleteMe:
         """Should write an ACCOUNT_DELETION audit log entry."""
         user = _make_user_mock(tenant_id=uuid4())
 
-        mock_session.execute = AsyncMock(return_value=MagicMock())
+        mock_session.exec = AsyncMock(return_value=MagicMock())
         mock_user_service.user_repository.update = AsyncMock()
         mock_user_service.user_repository.increment_token_version = AsyncMock()
         mock_user_service.user_repository.delete = AsyncMock()
