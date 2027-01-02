@@ -20,13 +20,13 @@ from typing import TypeVar
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapper
 from sqlmodel import SQLModel
 from sqlmodel import and_
 from sqlmodel import func
 from sqlmodel import inspect
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.encryption import crypto
@@ -236,8 +236,8 @@ class BaseRepository[T: SQLModel]:
         query = self._apply_tenant_filter(query)
         query = self._apply_soft_delete_filter(query, include_deleted)
 
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()
+        result = await self.session.exec(query)
+        return cast(T | None, result.one_or_none())
 
     #: Suffix on a filter key that inverts it, as in `{"id__not": [...]}`.
     NEGATION_SUFFIX = "__not"
@@ -349,7 +349,7 @@ class BaseRepository[T: SQLModel]:
         query = query.offset(skip).limit(limit)
 
         # Execute.
-        result = await self.session.execute(query)
+        result = await self.session.exec(query)
         rows = result.all()
         records = [cast(T, row[0]) for row in rows]
 
@@ -364,8 +364,8 @@ class BaseRepository[T: SQLModel]:
             count_query = self._apply_soft_delete_filter(count_query, include_deleted)
             if filter_conditions:
                 count_query = count_query.where(and_(*filter_conditions))
-            count_result = await self.session.execute(count_query)
-            total = count_result.scalar() or 0
+            count_result = await self.session.exec(count_query)
+            total = count_result.first() or 0
 
         return records, total
 
@@ -486,5 +486,5 @@ class BaseRepository[T: SQLModel]:
         query = self._apply_tenant_filter(query)
         query = self._apply_soft_delete_filter(query)
 
-        result = await self.session.execute(query)
-        return (result.scalar() or 0) > 0
+        result = await self.session.exec(query)
+        return (result.first() or 0) > 0

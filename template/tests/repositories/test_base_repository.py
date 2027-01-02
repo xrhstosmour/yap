@@ -7,11 +7,11 @@ from uuid import UUID
 from uuid import uuid4
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import UUID as SA_UUID
 from sqlmodel import Field
 from sqlmodel import SQLModel
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.pagination import MAX_PAGE_SIZE
 from app.core.tenant import system_context
@@ -104,10 +104,8 @@ class TestBaseRepository:
         assert record.name == "test-record"
 
         # Verify it's persisted.
-        result = await session.execute(
-            select(TestModel).where(TestModel.id == record.id)
-        )
-        persisted = result.scalar_one_or_none()
+        result = await session.exec(select(TestModel).where(TestModel.id == record.id))
+        persisted = result.one_or_none()
         assert persisted is not None
         assert persisted.name == "test-record"
 
@@ -353,10 +351,8 @@ class TestBaseRepository:
         assert updated.updated_at is not None
 
         # Verify persisted.
-        result = await session.execute(
-            select(TestModel).where(TestModel.id == created.id)
-        )
-        fresh = result.scalar_one_or_none()
+        result = await session.exec(select(TestModel).where(TestModel.id == created.id))
+        fresh = result.one_or_none()
         assert fresh is not None
         assert fresh.name == "changed"
 

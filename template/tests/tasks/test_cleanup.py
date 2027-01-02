@@ -26,12 +26,12 @@ from app.tasks.cleanup import purge_outbox  # noqa: E402
 
 
 class _FakeCountResult:
-    """Stand-in for the SQLAlchemy Result returned by `session.execute(select(func.count()...))`."""
+    """Stand-in for the result of `session.exec(select(func.count()...))`."""
 
     def __init__(self, value: int) -> None:
         self._value = value
 
-    def scalar(self) -> int:
+    def first(self) -> int:
         return self._value
 
 
@@ -43,7 +43,7 @@ def mock_session_factory(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     order, so the three scripted results line up positionally.
     """
     mock_session = AsyncMock()
-    mock_session.execute = AsyncMock(
+    mock_session.exec = AsyncMock(
         side_effect=[_FakeCountResult(3), _FakeCountResult(5), _FakeCountResult(7)]
     )
 
@@ -70,15 +70,15 @@ def test_generate_reports_queries_three_models(mock_session_factory: AsyncMock) 
     """generate_reports() should issue exactly one count query per model."""
     generate_reports.apply()
 
-    assert mock_session_factory.execute.await_count == 3
+    assert mock_session_factory.exec.await_count == 3
 
 
 def test_generate_reports_defaults_missing_count_to_zero(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A None scalar() result (no rows) should be reported as 0, not propagate None."""
+    """A missing count (no rows) should be reported as 0, not propagate None."""
     mock_session = AsyncMock()
-    mock_session.execute = AsyncMock(return_value=_FakeCountResult(None))  # type: ignore[arg-type]
+    mock_session.exec = AsyncMock(return_value=_FakeCountResult(None))  # type: ignore[arg-type]
 
     @asynccontextmanager
     async def _factory() -> Any:

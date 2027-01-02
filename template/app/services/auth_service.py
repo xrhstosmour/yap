@@ -14,7 +14,7 @@ from uuid import UUID
 
 from jwt import ExpiredSignatureError
 from jwt import InvalidTokenError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.encryption import crypto

@@ -13,10 +13,10 @@ from typing import cast
 from uuid import UUID
 
 from sqlalchemy.engine import CursorResult
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import func
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.logging import get_logger
 from app.models.api_key import APIKey
@@ -56,8 +56,8 @@ class APIKeyRepository(BaseRepository[APIKey]):
             APIKey instance or None
         """
         query = select(APIKey).where(APIKey.key_id == key_id)  # type: ignore[arg-type]
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()
+        result = await self.session.exec(query)
+        return result.one_or_none()
 
     async def update_last_used(self, key_id: str | UUID) -> None:
         """Stamp ``last_used_at``, deliberately unscoped.
@@ -77,7 +77,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
         """
         from sqlmodel import update
 
-        await self.session.execute(
+        await self.session.exec(
             update(APIKey)
             .where(APIKey.id == key_id)  # type: ignore[arg-type]
             .values(last_used_at=datetime.now(UTC))
@@ -96,7 +96,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
         """
         from sqlmodel import update
 
-        await self.session.execute(
+        await self.session.exec(
             update(APIKey)
             .where(APIKey.id == key_id)  # type: ignore[arg-type]
             .values(key_hash=key_hash)
@@ -140,7 +140,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
             )
             .values(is_active=False, deleted_at=now, updated_at=now)
         )
-        result = cast(CursorResult[Any], await self.session.execute(statement))
+        result = cast(CursorResult[Any], await self.session.exec(statement))
         await self.session.flush()
         return result.rowcount or 0
 
@@ -199,8 +199,8 @@ class APIKeyRepository(BaseRepository[APIKey]):
             )
         )
         query = self._apply_tenant_filter(query)
-        result = await self.session.execute(query)
-        return result.scalar() or 0
+        result = await self.session.exec(query)
+        return result.first() or 0
 
     async def deactivate_expired_keys(self) -> int:
         """Deactivate all API keys that have passed their expiration date.
@@ -225,7 +225,7 @@ class APIKeyRepository(BaseRepository[APIKey]):
             .values(is_active=False, updated_at=now)
         )
 
-        result = cast(CursorResult[Any], await self.session.execute(statement))
+        result = cast(CursorResult[Any], await self.session.exec(statement))
         await self.session.flush()
 
         row_count = result.rowcount or 0

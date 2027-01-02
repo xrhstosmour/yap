@@ -8,9 +8,9 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import delete
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tenant import tenant_context
 from app.models.file import File
@@ -477,18 +477,18 @@ class TestFileRepository:
             assert len({record_id for record_id, _ in results}) == 1
 
             async with AsyncSession(engine, expire_on_commit=False) as verify_session:
-                found = await verify_session.execute(
+                found = await verify_session.exec(
                     select(File).where(File.content_hash == content_hash)
                 )
-                rows = found.scalars().all()
+                rows = found.all()
                 assert len(rows) == 1
                 assert rows[0].reference_count == 2
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
-                await cleanup_session.execute(
+                await cleanup_session.exec(
                     delete(File).where(File.content_hash == content_hash)
                 )
-                await cleanup_session.execute(delete(User).where(User.id == user.id))
+                await cleanup_session.exec(delete(User).where(User.id == user.id))
                 await cleanup_session.commit()
 
     @pytest.mark.anyio

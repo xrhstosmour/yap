@@ -8,9 +8,9 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 from sqlmodel import update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tenant import system_context
 from app.core.tenant import tenant_context
@@ -79,10 +79,8 @@ class TestGraveyardRepository:
         assert entry.tenant_id == tenant.id
 
         # Verify the row is actually persisted in the database.
-        result = await session.execute(
-            select(Graveyard).where(Graveyard.id == entry.id)
-        )
-        persisted = result.scalar_one_or_none()
+        result = await session.exec(select(Graveyard).where(Graveyard.id == entry.id))
+        persisted = result.one_or_none()
         assert persisted is not None
         assert persisted.model_name == "users"
 
@@ -192,10 +190,10 @@ class TestGraveyardRepository:
 
             await user_repo.delete(record_id)
 
-            result = await session.execute(
+            result = await session.exec(
                 select(Graveyard).where(Graveyard.record_id == record_id)
             )
-            entry = result.scalar_one()
+            entry = result.one()
 
             assert entry.data["email"] != "alice@example.com"
             assert entry.data["phone"] != "+15551234567"
@@ -371,10 +369,10 @@ class TestGraveyardRepository:
         assert count == 1
 
         # The old entry should no longer exist.
-        result = await session.execute(
+        result = await session.exec(
             select(Graveyard).where(Graveyard.id == old_entry.id)
         )
-        assert result.scalar_one_or_none() is None
+        assert result.one_or_none() is None
 
     @pytest.mark.anyio
     async def test_purge_keeps_recent_records(self, session: AsyncSession) -> None:
@@ -412,16 +410,16 @@ class TestGraveyardRepository:
         assert count == 1
 
         # The recent entry should still be present.
-        result = await session.execute(
+        result = await session.exec(
             select(Graveyard).where(Graveyard.id == recent_entry.id)
         )
-        assert result.scalar_one_or_none() is not None
+        assert result.one_or_none() is not None
 
         # The old entry should be gone.
-        result = await session.execute(
+        result = await session.exec(
             select(Graveyard).where(Graveyard.id == old_entry.id)
         )
-        assert result.scalar_one_or_none() is None
+        assert result.one_or_none() is None
 
     @pytest.mark.anyio
     async def test_purge_uses_default_retention_when_not_specified(
@@ -480,7 +478,7 @@ class TestGraveyardRepository:
 
         # Age the first 2 entries to be older than 90 days.
         old_date = datetime.now(UTC) - timedelta(days=120)
-        await session.execute(
+        await session.exec(
             update(Graveyard)
             .where(Graveyard.id.in_([entries[0].id, entries[1].id]))
             .values(record_deleted_at=old_date)
@@ -492,10 +490,10 @@ class TestGraveyardRepository:
 
         # Entries 2-4 should still exist.
         remaining_ids = [entries[2].id, entries[3].id, entries[4].id]
-        result = await session.execute(
+        result = await session.exec(
             select(Graveyard).where(Graveyard.id.in_(remaining_ids))
         )
-        survivors = result.scalars().all()
+        survivors = result.all()
         assert len(survivors) == 3
 
     @pytest.mark.anyio
@@ -527,7 +525,7 @@ class TestGraveyardRepository:
         assert count == 0
 
         # Entry should still be there.
-        result = await session.execute(
+        result = await session.exec(
             select(Graveyard).where(Graveyard.id == recent_entry.id)
         )
-        assert result.scalar_one_or_none() is not None
+        assert result.one_or_none() is not None

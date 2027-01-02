@@ -29,15 +29,15 @@ from contextvars import ContextVar
 
 from sqlalchemy import Engine
 from sqlalchemy import NullPool
-from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.ext.asyncio import create_async_engine
-from sqlalchemy.orm import Session
 from sqlalchemy.orm import sessionmaker
+from sqlmodel import Session
 from sqlmodel import SQLModel
+from sqlmodel import create_engine
 from sqlmodel import text
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.logging import get_logger
 from app.core.settings import settings
@@ -196,6 +196,7 @@ sync_engine = create_engine(
 
 sync_session_factory = sessionmaker(
     sync_engine,
+    class_=Session,
     autocommit=False,
     autoflush=False,
 )
@@ -217,6 +218,7 @@ if ADDITIONAL_DATABASE_ENABLED:
 
     additional_sync_session_factory = sessionmaker(
         additional_sync_engine,
+        class_=Session,
         autocommit=False,
         autoflush=False,
     )

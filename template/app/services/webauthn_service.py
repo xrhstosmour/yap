@@ -16,9 +16,9 @@ from typing import Any
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import delete
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 from webauthn import generate_authentication_options
 from webauthn import generate_registration_options
 from webauthn import verify_authentication_response
@@ -252,13 +252,13 @@ class WebAuthnService:
         auth_cred = AuthenticationCredential(**credential)
         cred_id = bytes_to_base64url(auth_cred.raw_id)
 
-        result = await self.session.execute(
+        result = await self.session.exec(
             select(WebAuthnCredential).where(
                 WebAuthnCredential.credential_id == cred_id,  # type: ignore[arg-type]
                 WebAuthnCredential.deleted_at.is_(None),  # type: ignore[union-attr]
             )
         )
-        stored_cred = result.scalar_one_or_none()
+        stored_cred = result.one_or_none()
         if not stored_cred:
             raise WebAuthnError("Credential not found.")
 
@@ -320,7 +320,7 @@ class WebAuthnService:
         Args:
             user_id: Owner of the passkeys.
         """
-        await self.session.execute(
+        await self.session.exec(
             delete(WebAuthnCredential).where(
                 WebAuthnCredential.user_id == user_id  # type: ignore[arg-type]
             )
@@ -328,10 +328,10 @@ class WebAuthnService:
         await self.session.flush()
 
     async def _get_user_credentials(self, user_id: UUID) -> list[WebAuthnCredential]:
-        result = await self.session.execute(
+        result = await self.session.exec(
             select(WebAuthnCredential).where(
                 WebAuthnCredential.user_id == user_id,  # type: ignore[arg-type]
                 WebAuthnCredential.deleted_at.is_(None),  # type: ignore[union-attr]
             )
         )
-        return list(result.scalars().all())
+        return list(result.all())

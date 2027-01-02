@@ -10,9 +10,9 @@ from uuid import UUID
 from uuid import uuid7
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import case
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.logging import get_logger
 from app.core.tenant import get_current_tenant_id
@@ -60,8 +60,8 @@ class FileRepository(BaseRepository[File]):
             File.tenant_id == tenant_id,  # type: ignore[arg-type]
             File.deleted_at.is_(None),  # type: ignore[union-attr]
         )
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()
+        result = await self.session.exec(query)
+        return result.one_or_none()
 
     async def create_or_increment(self, data: dict[str, Any]) -> tuple[File, bool]:
         """Insert a new file record, or increment ``reference_count`` if one
@@ -139,7 +139,7 @@ class FileRepository(BaseRepository[File]):
             },
         ).returning(File.id, File.reference_count)  # type: ignore[call-overload]
 
-        result = await self.session.execute(statement)
+        result = await self.session.exec(statement)
         row_id, row_reference_count = result.one()
         await self.session.flush()
 
@@ -154,12 +154,12 @@ class FileRepository(BaseRepository[File]):
         # content hash: the row is guaranteed to exist and cannot be
         # filtered back out. `populate_existing` refreshes any stale
         # identity-map copy with the values the upsert wrote server-side.
-        result = await self.session.execute(
+        result = await self.session.exec(
             select(File)
             .where(File.id == row_id)  # type: ignore[arg-type]
             .execution_options(populate_existing=True)
         )
-        record = result.scalar_one_or_none()
+        record = result.one_or_none()
         if record is None:
             raise RuntimeError(
                 "create_or_increment: no row found for the id returned by "
@@ -193,8 +193,8 @@ class FileRepository(BaseRepository[File]):
         )
         query = self._apply_tenant_filter(query)
         query = self._apply_soft_delete_filter(query)
-        result = await self.session.execute(query)
-        return list(result.scalars().all())
+        result = await self.session.exec(query)
+        return list(result.all())
 
     async def get_owned(self, file_id: UUID, user_id: UUID) -> File | None:
         """Get a file by ID ensuring the requesting user owns it."""
@@ -203,8 +203,8 @@ class FileRepository(BaseRepository[File]):
             File.uploaded_by == user_id,  # type: ignore[arg-type]
             File.deleted_at.is_(None),  # type: ignore[union-attr]
         )
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()
+        result = await self.session.exec(query)
+        return result.one_or_none()
 
     async def increment_reference_count(
         self, content_hash: str, uploaded_by: UUID
@@ -224,7 +224,7 @@ class FileRepository(BaseRepository[File]):
         from sqlmodel import update
 
         tenant_id = get_current_tenant_id()
-        await self.session.execute(
+        await self.session.exec(
             update(File)
             .where(
                 File.content_hash == content_hash,  # type: ignore[arg-type]
@@ -257,7 +257,7 @@ class FileRepository(BaseRepository[File]):
         statement = self._apply_tenant_filter(statement)
         statement = self._apply_soft_delete_filter(statement)
 
-        result = await self.session.execute(statement)
+        result = await self.session.exec(statement)
         await self.session.flush()
         row = result.first()
         return row[0] if row is not None else 0

@@ -11,9 +11,9 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import delete
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tenant import tenant_context
 from app.models.outbox import Outbox
@@ -68,10 +68,10 @@ class TestOutbox:
 
         await outbox.mark_published(event)
 
-        result = await session.execute(
+        result = await session.exec(
             select(OutboxEvent).where(OutboxEvent.id == event.id)
         )
-        updated = result.scalar_one_or_none()
+        updated = result.one_or_none()
         assert updated is not None
         assert updated.status == "published"
         assert updated.published_at is not None
@@ -87,10 +87,10 @@ class TestOutbox:
 
         await outbox.mark_failed(event)
 
-        result = await session.execute(
+        result = await session.exec(
             select(OutboxEvent).where(OutboxEvent.id == event.id)
         )
-        updated = result.scalar_one_or_none()
+        updated = result.one_or_none()
         assert updated is not None
         assert updated.retry_count == 1
         assert updated.status == "pending"
@@ -104,10 +104,10 @@ class TestOutbox:
         event = await outbox.publish("user.created", {"user_id": "x"})
         await session.flush()
 
-        with patch.object(session, "execute", wraps=session.execute) as execute_spy:
+        with patch.object(session, "exec", wraps=session.exec) as exec_spy:
             await outbox.mark_published(event)
 
-        execute_spy.assert_not_called()
+        exec_spy.assert_not_called()
 
     @pytest.mark.anyio
     async def test_mark_failed_does_not_query_the_database(
@@ -118,10 +118,10 @@ class TestOutbox:
         event = await outbox.publish("order.created", {"order_id": "1"})
         await session.flush()
 
-        with patch.object(session, "execute", wraps=session.execute) as execute_spy:
+        with patch.object(session, "exec", wraps=session.exec) as exec_spy:
             await outbox.mark_failed(event)
 
-        execute_spy.assert_not_called()
+        exec_spy.assert_not_called()
 
     @pytest.mark.anyio
     async def test_mark_failed_moves_to_dead_after_max_retries(
@@ -135,10 +135,10 @@ class TestOutbox:
 
         await outbox.mark_failed(event)
 
-        result = await session.execute(
+        result = await session.exec(
             select(OutboxEvent).where(OutboxEvent.id == event.id)
         )
-        updated = result.scalar_one_or_none()
+        updated = result.one_or_none()
         assert updated is not None
         assert updated.retry_count == 5
         assert updated.status == "dead"
@@ -233,7 +233,7 @@ class TestOutbox:
             await session_b.close()
 
             async with AsyncSession(engine, expire_on_commit=False) as cleanup_session:
-                await cleanup_session.execute(
+                await cleanup_session.exec(
                     delete(OutboxEvent).where(OutboxEvent.event_type == event_type)
                 )
                 await cleanup_session.commit()
@@ -288,7 +288,7 @@ class TestDeliveryGuarantee:
             assert republished == [claimed_id]
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
-                await cleanup.execute(
+                await cleanup.exec(
                     delete(OutboxEvent).where(OutboxEvent.event_type == event_type)
                 )
                 await cleanup.commit()
@@ -337,7 +337,7 @@ class TestDeliveryGuarantee:
             assert sorted(republished) == sorted(claimed_ids)
         finally:
             async with AsyncSession(engine, expire_on_commit=False) as cleanup:
-                await cleanup.execute(
+                await cleanup.exec(
                     delete(OutboxEvent).where(OutboxEvent.event_type == event_type)
                 )
                 await cleanup.commit()
@@ -378,13 +378,11 @@ class TestPurgePublished:
         deleted = await outbox.purge_published(datetime.now(UTC) - timedelta(days=7))
 
         remaining = set(
-            (
-                await session.execute(
-                    select(OutboxEvent.event_type).where(
-                        OutboxEvent.id.in_(kept.values())  # type: ignore[attr-defined]
-                    )
+            await session.exec(
+                select(OutboxEvent.event_type).where(
+                    OutboxEvent.id.in_(kept.values())  # type: ignore[attr-defined]
                 )
-            ).scalars()
+            )
         )
         assert deleted == 1
         assert remaining == {"new_published", "old_pending", "old_dead"}

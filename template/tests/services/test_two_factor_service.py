@@ -10,7 +10,7 @@ from uuid import UUID
 from uuid import uuid4
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.cache import close_redis
 from app.core.cache import get_redis
@@ -57,7 +57,7 @@ def make_user(
 def mock_session() -> MagicMock:
     """Build a mocked async DB session."""
     session = MagicMock()
-    session.execute = AsyncMock()
+    session.exec = AsyncMock()
     session.flush = AsyncMock()
     session.add = MagicMock()
     return session
@@ -343,7 +343,7 @@ class TestVerifyChallengeWithRecovery:
             mock_codes.append(rc)
 
         mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = mock_codes
+        mock_result.all.return_value = mock_codes
 
         with (
             patch.object(
@@ -356,7 +356,7 @@ class TestVerifyChallengeWithRecovery:
             patch.object(service, "_reset_totp_rate_limit", new_callable=AsyncMock),
             patch.object(
                 service.session,
-                "execute",
+                "exec",
                 new_callable=AsyncMock,
                 return_value=mock_result,
             ),
@@ -376,7 +376,7 @@ class TestVerifyChallengeWithRecovery:
         user = make_user(is_2fa_enabled=True, totp_secret_encrypted=encrypt("test"))
 
         mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = []
+        mock_result.all.return_value = []
 
         with (
             patch.object(
@@ -388,7 +388,7 @@ class TestVerifyChallengeWithRecovery:
             patch.object(service, "_check_totp_rate_limit", new_callable=AsyncMock),
             patch.object(
                 service.session,
-                "execute",
+                "exec",
                 new_callable=AsyncMock,
                 return_value=mock_result,
             ),
@@ -444,7 +444,7 @@ class TestVerifyChallengeWithRecovery:
         rc.id = UUID("00000000-0000-0000-0000-000000000002")
 
         mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = [rc]
+        mock_result.all.return_value = [rc]
 
         with (
             patch.object(
@@ -457,17 +457,17 @@ class TestVerifyChallengeWithRecovery:
             patch.object(service, "_reset_totp_rate_limit", new_callable=AsyncMock),
             patch.object(
                 service.session,
-                "execute",
+                "exec",
                 new_callable=AsyncMock,
                 return_value=mock_result,
-            ) as mock_execute,
+            ) as mock_exec,
         ):
             await service.verify_challenge_with_recovery("token", recovery_codes[0])
 
-        select_statement = mock_execute.await_args_list[0].args[0]
+        select_statement = mock_exec.await_args_list[0].args[0]
         assert select_statement._for_update_arg is None
 
-        update_statement = str(mock_execute.await_args_list[1].args[0]).lower()
+        update_statement = str(mock_exec.await_args_list[1].args[0]).lower()
         assert "used_at is null" in update_statement
         assert "returning" in update_statement
 

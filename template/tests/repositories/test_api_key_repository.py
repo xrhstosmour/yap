@@ -7,7 +7,7 @@ from datetime import datetime
 from datetime import timedelta
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.tenant import system_context
 from app.core.tenant import tenant_context

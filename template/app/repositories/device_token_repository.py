@@ -10,10 +10,10 @@ from datetime import UTC
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import and_
 from sqlmodel import col
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.logging import get_logger
 from app.models.device_token import DevicePlatform
@@ -108,10 +108,10 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
         Returns:
             The row, or None.
         """
-        result = await self.session.execute(
+        result = await self.session.exec(
             select(DeviceToken).where(col(DeviceToken.token) == token)
         )
-        return result.scalars().first()
+        return result.first()
 
     async def for_users(
         self,
@@ -157,8 +157,8 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
                 )
             )
         )
-        result = await self.session.execute(query)
-        return list(result.scalars().all())
+        result = await self.session.exec(query)
+        return list(result.all())
 
     async def forget(self, token: str, user_id: UUID | None = None) -> bool:
         """Drop a token, on sign-out or when the push service rejects it.

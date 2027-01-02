@@ -12,10 +12,9 @@ from typing import Any
 from uuid import UUID
 
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import Table
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel
+from sqlmodel import Table
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.personal_data import EXPORTED
 from app.core.personal_data import SECRET_COLUMN
@@ -98,7 +97,9 @@ class PersonalDataService:
         # Soft-deleted rows stay in: they are still held about the person, and
         # a copy of "every row" that quietly leaves them out is not one. The
         # row carries its own `deleted_at`, so the reader can tell.
-        statement = select(table).where(table.c[column].in_(values))
+        # `SQLModel` selects models, a bare table goes through its own `select()`
+        # and `execute()`, which keep every column.
+        statement = table.select().where(table.c[column].in_(values))
         result = await self.session.execute(statement)
         return [
             {

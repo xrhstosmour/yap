@@ -13,10 +13,10 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy.engine import URL
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 from sqlmodel import func
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core import SYSTEM_TENANT_ID
 from app.core.encryption import crypto
@@ -40,15 +40,15 @@ class TestInit:
         Returns (session, context, factory) where:
           - factory() returns context
           - context.__aenter__ returns session
-          - session.execute returns a result whose scalar_one_or_none
+          - session.exec returns a result whose one_or_none
             returns tenant_result then user_result.
         """
         session = MagicMock()
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(
+        mock_result.one_or_none = MagicMock(
             side_effect=[tenant_result, user_result],
         )
-        session.execute = AsyncMock(return_value=mock_result)
+        session.exec = AsyncMock(return_value=mock_result)
         session.commit = AsyncMock()
 
         context = MagicMock()
@@ -100,7 +100,7 @@ class TestInit:
             settings.FIRST_SUPERUSER_EMAIL = email
             await init()
 
-        superusers = await session.execute(
+        superusers = await session.exec(
             select(func.count())
             .select_from(User)
             .where(
@@ -108,7 +108,7 @@ class TestInit:
                 col(User.role) == UserRole.SUPERUSER,
             )
         )
-        assert superusers.scalar_one() == 0
+        assert superusers.one() == 0
 
     # Tenant creation / skip
 

@@ -26,10 +26,10 @@ logger = logging.getLogger(__name__)
 async def init() -> None:
     """Create system tenant and initial superuser if not exists."""
     async with async_session_factory() as session:
-        tenant_result = await session.execute(
+        tenant_result = await session.exec(
             select(Tenant).where(Tenant.id == SYSTEM_TENANT_ID)
         )
-        if not tenant_result.scalar_one_or_none():
+        if not tenant_result.one_or_none():
             session.add(Tenant(id=SYSTEM_TENANT_ID, name="System", slug="system"))
             await session.commit()
             logger.info("Created system tenant")
@@ -37,7 +37,7 @@ async def init() -> None:
         # A deleted account counts too, so a restart never brings back a
         # superuser somebody removed. Its address may also be held by a live
         # account by now, hence one row out of however many match.
-        user_result = await session.execute(
+        user_result = await session.exec(
             select(User)
             .where(
                 User.email_hash.in_(  # type: ignore[attr-defined]
@@ -46,7 +46,7 @@ async def init() -> None:
             )
             .limit(1)
         )
-        existing_user = user_result.scalar_one_or_none()
+        existing_user = user_result.one_or_none()
 
         if not existing_user:
             password_hash = generate_password_hash(settings.FIRST_SUPERUSER_PASSWORD)

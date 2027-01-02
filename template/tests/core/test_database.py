@@ -15,9 +15,9 @@ import sentry_sdk
 from sentry_sdk.envelope import Envelope
 from sqlalchemy import event
 from sqlalchemy import make_url
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import create_engine
 from sqlmodel import text
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 # init_db
 
@@ -336,7 +336,7 @@ class TestAsyncSessionFactory:
 
     def test_async_session_factory_uses_async_session_class(self) -> None:
         """async_session_factory is configured with class_=AsyncSession."""
-        from sqlalchemy.ext.asyncio import AsyncSession
+        from sqlmodel.ext.asyncio.session import AsyncSession
 
         from app.database import async_session_factory
 
@@ -378,7 +378,7 @@ class TestCelerySessionFactory:
 
     def test_celery_session_factory_uses_async_session_class(self) -> None:
         """celery_session_factory is configured with class_=AsyncSession."""
-        from sqlalchemy.ext.asyncio import AsyncSession
+        from sqlmodel.ext.asyncio.session import AsyncSession
 
         from app.database import celery_session_factory
 

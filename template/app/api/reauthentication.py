@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import Depends
 from fastapi import HTTPException
 from fastapi import status
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.settings import settings
 from app.models.user import User

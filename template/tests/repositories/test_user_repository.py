@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import literal
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.encryption import crypto
 from app.core.tenant import system_context
