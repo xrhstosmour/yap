@@ -28,6 +28,7 @@ from uuid import UUID
 from uuid import uuid7
 
 from sqlalchemy import JSON
+from sqlalchemy import CheckConstraint
 from sqlalchemy import Index
 from sqlalchemy import delete
 from sqlmodel import Field
@@ -55,6 +56,12 @@ class OutboxEvent(BaseModel, table=True):
     # get_pending(), which queries WHERE status = 'pending' ORDER BY created_at ASC.
     __table_args__ = (
         Index("ix_outbox_events_status_created_at", "status", "created_at"),
+        # A status outside these is an event nothing ever picks up again.
+        CheckConstraint(
+            "status IN ('pending', 'published', 'dead')",
+            name="ck_outbox_events_status",
+        ),
+        CheckConstraint("retry_count >= 0", name="ck_outbox_events_retry_count"),
     )
 
     event_type: str = Field(
