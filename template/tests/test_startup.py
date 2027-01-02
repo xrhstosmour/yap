@@ -88,6 +88,20 @@ def test_celery_task_routes_cover_all_queues() -> None:
     assert "app.tasks.outbox.*" in routes
 
 
+def test_a_worker_reads_every_queue_a_task_is_sent_to() -> None:
+    """A queue no worker reads keeps its tasks forever, without an error."""
+    from app.celery_app import celery_app
+
+    read = celery_app.amqp.queues.consume_from
+    routed = {route["queue"] for route in celery_app.conf.task_routes.values()}
+
+    assert routed | {"celery"} <= set(read)
+    # A key two queues share would run each task once per queue.
+    assert {name: queue.routing_key for name, queue in read.items()} == {
+        name: name for name in read
+    }
+
+
 def test_celery_broker_retry_on_startup_enabled() -> None:
     """broker_connection_retry_on_startup must be True.
 
