@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import literal
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.encryption import crypto
@@ -241,6 +242,42 @@ class TestUserRepository:
             exists = await repo.email_exists("deleted@example.com")
 
         assert exists is False
+
+    @pytest.mark.anyio
+    async def test_a_deleted_account_frees_its_email_and_handle(
+        self, session: AsyncSession
+    ) -> None:
+        """The lookups call both free, so the database has to accept them."""
+        repo = UserRepository(session)
+        with system_context():
+            deleted = await repo.create_user(
+                email="again@example.com", password_hash="hash", username="again"
+            )
+            await repo.delete(deleted.id)
+
+            user = await repo.create_user(
+                email="again@example.com", password_hash="hash", username="again"
+            )
+
+        assert user.id != deleted.id
+
+    @pytest.mark.anyio
+    async def test_two_spellings_of_one_handle_cannot_both_land(
+        self, session: AsyncSession
+    ) -> None:
+        """Two people claiming it at once both pass the lookup first."""
+        repo = UserRepository(session)
+        with system_context():
+            await repo.create_user(
+                email="first@example.com", password_hash="hash", username="Maria"
+            )
+
+            with pytest.raises(
+                IntegrityError, match="uq_users_username_normalized_live"
+            ):
+                await repo.create_user(
+                    email="second@example.com", password_hash="hash", username="maría"
+                )
 
     @pytest.mark.anyio
     async def test_update_password(self, session: AsyncSession) -> None:

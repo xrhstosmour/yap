@@ -56,7 +56,7 @@ class TestIncludeObject:
         """Otherwise `alembic check` proposes dropping them."""
         assert not _shown("index", name)
 
-    @pytest.mark.parametrize("name", ["ix_users_email_hash", "uq_users_username"])
+    @pytest.mark.parametrize("name", ["ix_users_role", "uq_users_email_hash_live"])
     def test_indexes_a_model_declares_are_still_compared(self, name: str) -> None:
         """Hiding by suffix must not hide a drift in the rest."""
         assert _shown("index", name)

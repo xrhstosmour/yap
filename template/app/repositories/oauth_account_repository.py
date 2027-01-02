@@ -67,7 +67,6 @@ class OAuthAccountRepository(BaseRepository[OAuthAccount]):
         user_id: UUID,
         provider: str,
         provider_user_id: str,
-        provider_email: str | None = None,
         tenant_id: UUID | None = None,
     ) -> OAuthAccount:
         """Link an OAuth provider account to a local user.
@@ -76,7 +75,6 @@ class OAuthAccountRepository(BaseRepository[OAuthAccount]):
             user_id: UUID of the local user to link.
             provider: OAuth provider name (e.g. "google", "apple").
             provider_user_id: Subject/sub identifier from the provider.
-            provider_email: Email address returned by the provider.
             tenant_id: Tenant to assign the linked account to.
 
         Returns:
@@ -87,7 +85,6 @@ class OAuthAccountRepository(BaseRepository[OAuthAccount]):
                 "user_id": user_id,
                 "provider": provider,
                 "provider_user_id": provider_user_id,
-                "provider_email": provider_email,
                 "tenant_id": tenant_id,
             }
         )

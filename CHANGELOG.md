@@ -68,6 +68,8 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Stop storing the address a provider returns in `oauth_accounts.provider_email`, a plain-text copy nothing read, leaving the column for a later release to drop
+- Drop four indexes another one covers, `user_id` of `oauth_accounts`, `notification_preferences` and `device_tokens`, and `provider` of `oauth_accounts`
 - Remove the `pyotp` dependency and compute TOTP codes in `app/core/security.py` with the standard library, the same codes, secrets and `otpauth://` URIs as before, so enrolled authenticators keep working, and add `generate_totp_code` for tests that need the current code
 - Install `fastapi` with `uvicorn[standard]`, `python-multipart` and the two `OpenTelemetry` packages it traces through, in place of its `standard` extra, leaving out `fastapi-cli`, `fastapi-cloud-cli` and the terminal libraries they pulled in, and serve the app with `uvicorn` in `start.sh` and the `Dockerfile`
 - Install `uvicorn` with `websockets`, `uvloop` and `httptools` in place of its `standard` extra, moving `watchfiles`, which only `--reload` uses, to the `dev` extra and leaving out `pyyaml`, so neither is in a production image
@@ -109,6 +111,10 @@ and this project adheres to [semantic versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Free the email and handle of a deleted account, the slug of a deleted tenant and the name of a deleted flag, which the lookups already called free while the plain unique constraints failed the insert, by counting live rows only
+- Keep handles unique on `username_normalized`, where two spellings of one handle claimed at the same moment both landed
+- Keep the seed from failing, and from bringing a deleted superuser back, when `FIRST_SUPERUSER_EMAIL` is on more than one row
+- Check the outbox status and retry count, and the file size and reference count, in the database, where only the code did
 - Build a WebP's thumbnail as WebP, it was PNG bytes stored as `image/webp`
 - Dump and migrate `POSTGRESQL_ADDITIONAL_DATABASE` in `deploy.sh`, and dump it in the nightly backup, where both covered the main database only, and stop `restore.sh` from picking the dump of a database whose name starts with the main one's
 - Add `--seed` to `deploy.sh`, creating the system tenant and the first superuser on a first deploy, where a server came up with neither and nobody could sign in to `/admin`

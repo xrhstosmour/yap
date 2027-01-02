@@ -996,7 +996,6 @@ class AuthService:
                     user_id=user.id,
                     provider=provider,
                     provider_user_id=provider_user_id,
-                    provider_email=email,
                     tenant_id=user.tenant_id,
                 )
                 logger.info(f"{provider}_account_linked", user_id=str(user.id))
@@ -1016,7 +1015,6 @@ class AuthService:
                     user_id=user.id,
                     provider=provider,
                     provider_user_id=provider_user_id,
-                    provider_email=email,
                     tenant_id=user.tenant_id,
                 )
                 logger.info(f"{provider}_user_created", user_id=str(user.id))

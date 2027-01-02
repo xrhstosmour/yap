@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from sqlalchemy import CheckConstraint
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field
 
@@ -54,6 +55,8 @@ class File(BaseModel, table=True):
             name="uq_files_tenant_id_uploaded_by_content_hash",
             postgresql_nulls_not_distinct=True,
         ),
+        CheckConstraint("size >= 0", name="ck_files_size"),
+        CheckConstraint("reference_count >= 0", name="ck_files_reference_count"),
     )
 
     filename: str = Field(

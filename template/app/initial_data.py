@@ -34,12 +34,17 @@ async def init() -> None:
             await session.commit()
             logger.info("Created system tenant")
 
+        # A deleted account counts too, so a restart never brings back a
+        # superuser somebody removed. Its address may also be held by a live
+        # account by now, hence one row out of however many match.
         user_result = await session.execute(
-            select(User).where(
+            select(User)
+            .where(
                 User.email_hash.in_(  # type: ignore[attr-defined]
                     crypto.hash_candidates_for_email(settings.FIRST_SUPERUSER_EMAIL)
                 )
             )
+            .limit(1)
         )
         existing_user = user_result.scalar_one_or_none()
 

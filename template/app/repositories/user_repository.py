@@ -82,7 +82,7 @@ class UserRepository(SearchMixin, BaseRepository[User]):
         in case or accents, and a search that folds accents resolves.
 
         Deliberately not tenant filtered, for the same reason
-        `get_by_email` is not: the uniqueness constraint on `username` is
+        `get_by_email` is not: the unique index on `username_normalized` is
         global, so the check that a handle is free has to be global too.
         It also runs during registration, which is unauthenticated and
         therefore has no tenant context to filter by.
